@@ -110,7 +110,7 @@ export function StockScreen({ cusip, go, back }: { cusip: string; go: (r: Route)
                 onPress={() => go({ name: 'guru', id: h.guruId })}
                 accessibilityLabel={`${h.nameKo} 상세`}
               >
-                <Avatar name={guruNameEn(h.guruId)} size={32} />
+                <Avatar name={guruNameEn(h.guruId)} guruId={h.guruId} size={32} />
                 <View style={{ flex: 1, marginLeft: 11, marginRight: 6 }}>
                   <Text style={[T.body, { fontSize: 13, fontWeight: '600' }]} numberOfLines={1}>
                     {h.nameKo}

@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { C, S, T } from '../theme';
 import { deltaText } from '../data';
+import { guruPhoto } from '../data/guruPhotos';
 import { sectorColor } from '../data/sectors';
 import { Icon, type IconName } from './Icon';
 
@@ -134,9 +135,25 @@ export function initials(name: string): string {
   return l || '?';
 }
 
-/** 구루 초상 자리. 퍼블리시티권 문제로 실사 대신 머리글자 원형을 쓴다. */
-export function Avatar({ name, size = 42, tone }: { name: string; size?: number; tone?: string }) {
+/**
+ * 구루 초상 자리. guruId가 있으면 로컬 실사 사진을 원형으로 깔고,
+ * 사진이 없거나 로딩에 실패하면 머리글자 원형이 그대로 보인다.
+ */
+export function Avatar({
+  name,
+  guruId,
+  size = 42,
+  tone,
+}: {
+  name: string;
+  guruId?: string | null;
+  size?: number;
+  tone?: string;
+}) {
   const color = tone ?? pick(name);
+  const [photoFailed, setPhotoFailed] = React.useState(false);
+  const photo = guruPhoto(guruId);
+  const showPhoto = !!photo && !photoFailed;
   return (
     <View
       style={{
@@ -147,6 +164,7 @@ export function Avatar({ name, size = 42, tone }: { name: string; size?: number;
         opacity: 1,
         alignItems: 'center',
         justifyContent: 'center',
+        overflow: 'hidden',
       }}
     >
       <View
@@ -171,6 +189,30 @@ export function Avatar({ name, size = 42, tone }: { name: string; size?: number;
       >
         {initials(name)}
       </Text>
+      {showPhoto ? (
+        <Image
+          source={photo}
+          resizeMode="cover"
+          onError={() => setPhotoFailed(true)}
+          accessibilityIgnoresInvertColors
+          style={{ position: 'absolute', top: 0, left: 0, width: size, height: size }}
+        />
+      ) : null}
+      {showPhoto ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            borderRadius: S.pill,
+            borderWidth: size >= 36 ? 1 : StyleSheet.hairlineWidth,
+            borderColor: 'rgba(255,255,255,0.14)',
+          }}
+        />
+      ) : null}
     </View>
   );
 }

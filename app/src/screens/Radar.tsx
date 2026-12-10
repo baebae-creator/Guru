@@ -81,7 +81,7 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
             <View style={{ flexDirection: 'row', flex: 1, alignItems: 'center' }}>
               {hero.buyers.slice(0, 5).map((b, i) => (
                 <View key={b.guruId} style={{ marginLeft: i === 0 ? 0 : -9 }}>
-                  <Avatar name={guruNameEn(b.guruId)} size={28} />
+                  <Avatar name={guruNameEn(b.guruId)} guruId={b.guruId} size={28} />
                 </View>
               ))}
               <Text style={[T.meta, { marginLeft: 10 }]}>
@@ -131,7 +131,7 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
                 onPress={() => go({ name: 'guru', id: g.id })}
                 accessibilityLabel={`${g.nameKo} 상세`}
               >
-                <Avatar name={g.nameEn || g.nameKo} size={40} />
+                <Avatar name={g.nameEn || g.nameKo} guruId={g.id} size={40} />
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text style={[T.h3, { fontSize: 14.5 }]} numberOfLines={1}>
                     {g.nameKo}
@@ -217,7 +217,7 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
                     style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
                     onPress={() => go({ name: 'guru', id: g.id })}
                   >
-                    <Avatar name={g.nameEn || g.nameKo} size={40} />
+                    <Avatar name={g.nameEn || g.nameKo} guruId={g.id} size={40} />
                     <View style={{ flex: 1, marginLeft: 12 }}>
                       <Text style={[T.h3, { fontSize: 14 }]}>{g.nameKo}</Text>
                       <Text style={[T.meta, { marginTop: 2 }]} numberOfLines={1}>

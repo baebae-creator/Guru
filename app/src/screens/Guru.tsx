@@ -87,7 +87,7 @@ export function GuruScreen({ id, go, back }: { id: string; go: (r: Route) => voi
       </View>
 
       <View style={styles.head}>
-        <Avatar name={g.nameEn || g.nameKo} size={62} />
+        <Avatar name={g.nameEn || g.nameKo} guruId={g.id} size={62} />
         <View style={{ flex: 1, marginLeft: 14 }}>
           <Text style={T.h1} numberOfLines={1}>
             {g.nameKo}

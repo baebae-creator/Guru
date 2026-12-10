@@ -17,9 +17,12 @@
 | ![검색](docs/screens/search.png) | ![설정](docs/screens/settings.png) |
 | Pro 안내 | 구루 보유 상위 |
 | ![Pro](docs/screens/pro.png) | ![보유](docs/screens/guru_top.png) |
+| 구루 검색 결과 | |
+| ![구루 검색](docs/screens/search_guru.png) | |
 
-설계(QA)용 스크린샷은 `shots/`에 있고, `scripts/shoot.py`로 다시 만들 수 있습니다
-(웹 번들을 로컬에서 띄우고 Playwright로 화면을 캡처합니다).
+`docs/screens/*.png`는 `scripts/shoot_docs.py`(+ 구루 검색 결과는 `scripts/shoot_search_guru.py`)로
+다시 만들 수 있습니다(웹 번들을 로컬에서 띄우고 Playwright로 캡처, 콘솔 에러 0 확인).
+설계(QA)용으로 더 많이 찍은 스크린샷은 `shots/`에 있고 `scripts/shoot.py`가 만듭니다.
 
 ## 빠르게 실행
 
@@ -80,10 +83,12 @@ User-Agent에 연락처 포함).
 - 배경 `#0B0D12`, 카드 `#141720`~`#1A1E29`, 얇은 보더 `rgba(255,255,255,0.08)`
 - 본문 `#F5F7FA`, 보조 `#8B93A7` / 상승·매수 `#22C55E`, 하락·매도 `#EF4444`, 포인트 `#F59E0B`
 - 시스템 산세리프 + `tabular-nums` 숫자(명조체 550KB 폰트 번들은 제거)
-- 둥근 카드(14~16px)·알약 뱃지(999px), 원형 이니셜 아바타·섹터색 티커 배지
+- 둥근 카드(14~16px)·알약 뱃지(999px), 원형 구루 얼굴 아바타·섹터색 티커 배지
 - 사이드 도넛 차트와 분기 자금 흐름 막대는 `react-native-svg`로 그립니다(`src/components/Charts.tsx`)
 - 하단 아이콘 4탭(홈·랭킹·검색·설정), 웹/앱 모두 같은 화면
-- 구루 초상은 퍼블리시티권을 피해 **영문 이니셜 원형(WB, JS)** 으로 처리
+- 구루 초상은 21명 전원 **실사 사진**(`app/assets/gurus/*.jpg`, 256×256 로컬 에셋)으로 표시합니다.
+  사진 출처·라이선스는 `scripts/photos/sources.json`에 정리했고, 사진이 없거나 로딩에 실패하면
+  `Avatar`가 자동으로 머리글자 원형으로 대체합니다(오프라인에서도 깨지지 않음).
 
 ## 데이터 주의
 
@@ -103,8 +108,12 @@ app/                 Expo + TypeScript 앱
   src/lib/pro.ts     인앱결제 연결 지점(모의 구현)
   src/components/    공통 UI, 아이콘, 차트, Pro 모달
   src/screens/       레이더·랭킹·구루·검색·종목·설정
-  src/data/          gurus_13f.json + 섹터 분류/조회·포맷 유틸
+  src/data/          gurus_13f.json + 섹터 분류/조회·포맷 유틸 + guruPhotos.ts(얼굴 사진 매핑)
+  assets/gurus/      구루 21명 얼굴 사진 256×256
 scripts/
   fetch_sec_13f.py   SEC EDGAR 13F/13D 수집·파싱
   shoot.py           웹 번들 스크린샷(디자인 QA)
+  shoot_docs.py      README용 화면 스크린샷(docs/screens)
+  shoot_search_guru.py  구루 검색 결과 화면 캡처
+  photos/            구루 얼굴 사진 크롭 파이프라인(YuNet 얼굴 검출) + 출처 목록
 ```

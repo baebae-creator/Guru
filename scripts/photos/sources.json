@@ -1,0 +1,188 @@
+{
+  "note": "구루 21명 아바타의 원본 사진 출처. app/assets/gurus/{id}.jpg 는 이 원본을 256x256 정사각으로 크롭한 결과다. 재생성이 필요하면 아래 downloaded_as 이름으로 원본을 내려받은 뒤 scripts/photos/crop_final.py 를 실행한다.",
+  "cropPipeline": "crop_final.py — YuNet(얼굴 검출)으로 눈 사이 거리를 재서 정사각 크롭 → 256x256 JPEG(q≈84)",
+  "gurus": [
+    {
+      "id": "simons",
+      "name": "Jim Simons",
+      "source": "Wikimedia Commons",
+      "url": "https://commons.wikimedia.org/wiki/File:Jim_Simons_at_MSRI_(cropped).jpg",
+      "downloadedAs": "raw/simons_crop.jpg",
+      "credit": "Wikimedia Commons 기여자(Gleuschk) / CC BY-SA 3.0",
+      "manualCrop": [0, 105, 1280, 1385]
+    },
+    {
+      "id": "robertson",
+      "name": "Julian Robertson",
+      "source": "Forbes 프로필 사진",
+      "url": "https://www.forbes.com/profile/julian-robertson/",
+      "downloadedAs": "raw/robertson_src.jpg",
+      "credit": "Forbes 프로필 이미지(사진 저작권은 원 촬영자·Forbes)",
+      "licenseNote": "보도용 사진. 앱 소유자가 사용을 결정했고 라이선스는 별도 구매하지 않음."
+    },
+    {
+      "id": "soros",
+      "name": "George Soros",
+      "source": "Wikimedia Commons",
+      "url": "https://commons.wikimedia.org/wiki/File:George_Soros,_Founder_and_Chairman_of_the_Open_Society_Foundations,_visits_the_EC_(3x4_cropped).jpg",
+      "downloadedAs": "raw/soros_src.jpg",
+      "credit": "Aris Oikonomou / European Commission / CC BY 4.0"
+    },
+    {
+      "id": "druckenmiller",
+      "name": "Stanley Druckenmiller",
+      "source": "Forbes 프로필 사진",
+      "url": "https://www.forbes.com/profile/stanley-druckenmiller/",
+      "downloadedAs": "raw/druckenmiller_src.jpg",
+      "credit": "Forbes 프로필 이미지(사진 저작권은 원 촬영자·Forbes)",
+      "licenseNote": "보도용 사진. 앱 소유자가 사용을 결정했고 라이선스는 별도 구매하지 않음."
+    },
+    {
+      "id": "cohen",
+      "name": "Steven Cohen",
+      "source": "Forbes 프로필 사진",
+      "url": "https://www.forbes.com/profile/steve-cohen/",
+      "downloadedAs": "raw/cohen_fb.jpg",
+      "credit": "Forbes 프로필 이미지(사진 저작권은 원 촬영자·Forbes)",
+      "licenseNote": "보도용 사진. 앱 소유자가 사용을 결정했고 라이선스는 별도 구매하지 않음."
+    },
+    {
+      "id": "tudor",
+      "name": "Paul Tudor Jones",
+      "source": "Wikimedia Commons",
+      "url": "https://commons.wikimedia.org/wiki/File:Paul_Tudor_Jones_2006.jpg",
+      "downloadedAs": "raw/tudor_src.jpg",
+      "credit": "미국 내무부 / 퍼블릭 도메인"
+    },
+    {
+      "id": "tepper",
+      "name": "David Tepper",
+      "source": "Wikimedia Commons",
+      "url": "https://commons.wikimedia.org/wiki/File:David_Tepper_01.jpg",
+      "downloadedAs": "raw/tepper_src.jpg",
+      "credit": "Appaloosa Management / CC BY-SA 3.0",
+      "note": "원본이 336x291로 작아 256 크롭에서 다소 부드럽다."
+    },
+    {
+      "id": "loeb",
+      "name": "Dan Loeb",
+      "source": "Forbes 프로필 사진",
+      "url": "https://www.forbes.com/profile/daniel-loeb/",
+      "downloadedAs": "raw/loeb_src.jpg",
+      "credit": "Forbes 프로필 이미지(사진 저작권은 원 촬영자·Forbes)",
+      "licenseNote": "보도용 사진. 앱 소유자가 사용을 결정했고 라이선스는 별도 구매하지 않음."
+    },
+    {
+      "id": "buffett",
+      "name": "Warren Buffett",
+      "source": "Wikimedia Commons",
+      "url": "https://commons.wikimedia.org/wiki/File:Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_(cropped).jpg",
+      "downloadedAs": "raw/buffett_src.jpg",
+      "credit": "USA International Trade Administration / 퍼블릭 도메인"
+    },
+    {
+      "id": "griffin",
+      "name": "Ken Griffin",
+      "source": "Wikimedia Commons",
+      "url": "https://commons.wikimedia.org/wiki/File:Kenneth_C._Griffin.jpg",
+      "downloadedAs": "raw/griffin_src.jpg",
+      "credit": "Paul Elledge / CC BY-SA 4.0"
+    },
+    {
+      "id": "klarman",
+      "name": "Seth Klarman",
+      "source": "Forbes 프로필 사진",
+      "url": "https://www.forbes.com/profile/seth-klarman/",
+      "downloadedAs": "raw/klarman_fb.jpg",
+      "credit": "Forbes 프로필 이미지(사진 저작권은 원 촬영자·Forbes)",
+      "licenseNote": "보도용 사진. 앱 소유자가 사용을 결정했고 라이선스는 별도 구매하지 않음."
+    },
+    {
+      "id": "ackman",
+      "name": "Bill Ackman",
+      "source": "Wikimedia Commons",
+      "url": "https://commons.wikimedia.org/wiki/File:Valeant_Pharmaceuticals%27_Business_Model_(headshot).jpg",
+      "downloadedAs": "raw/ackman_src.jpg",
+      "credit": "Senate Democrats / CC BY 2.0",
+      "note": "원본이 300x403."
+    },
+    {
+      "id": "dalio",
+      "name": "Ray Dalio",
+      "source": "Forbes 프로필 사진",
+      "url": "https://www.forbes.com/profile/ray-dalio/",
+      "downloadedAs": "raw/dalio_fb.jpg",
+      "credit": "Forbes 프로필 이미지(사진 저작권은 원 촬영자·Forbes)",
+      "licenseNote": "보도용 사진. 앱 소유자가 사용을 결정했고 라이선스는 별도 구매하지 않음."
+    },
+    {
+      "id": "icahn",
+      "name": "Carl Icahn",
+      "source": "Forbes 프로필 사진",
+      "url": "https://www.forbes.com/profile/carl-icahn/",
+      "downloadedAs": "raw/icahn_fb.jpg",
+      "credit": "Forbes 프로필 이미지(사진 저작권은 원 촬영자·Forbes)",
+      "licenseNote": "보도용 사진. 앱 소유자가 사용을 결정했고 라이선스는 별도 구매하지 않음."
+    },
+    {
+      "id": "laffont",
+      "name": "Philippe Laffont",
+      "source": "Forbes 프로필 사진",
+      "url": "https://www.forbes.com/profile/philippe-laffont/",
+      "downloadedAs": "raw/laffont_src.jpg",
+      "credit": "Kimberly White/Getty Images (Forbes 프로필 크롭)",
+      "licenseNote": "보도용 사진. 앱 소유자가 사용을 결정했고 라이선스는 별도 구매하지 않음."
+    },
+    {
+      "id": "englander",
+      "name": "Izzy Englander",
+      "source": "Wikimedia Commons",
+      "url": "https://commons.wikimedia.org/wiki/File:Ienglander_0637_v3_12x8-2-1152x1440_720.jpg",
+      "downloadedAs": "raw/englander_src.jpg",
+      "credit": "Christian Kozowyk / CC BY-SA 4.0"
+    },
+    {
+      "id": "coleman",
+      "name": "Chase Coleman",
+      "source": "Forbes 프로필 사진",
+      "url": "https://www.forbes.com/profile/chase-coleman/",
+      "downloadedAs": "raw/coleman_fb.jpg",
+      "credit": "Forbes 프로필 이미지(사진 저작권은 원 촬영자·Forbes)",
+      "licenseNote": "보도용 사진. 앱 소유자가 사용을 결정했고 라이선스는 별도 구매하지 않음."
+    },
+    {
+      "id": "mandel",
+      "name": "Steve Mandel",
+      "source": "Wikimedia Commons",
+      "url": "https://commons.wikimedia.org/wiki/File:2013-05-21_Stephen_Mandel_(cropped).jpg",
+      "downloadedAs": "raw/mandel_src.jpg",
+      "credit": "Dave Cournoyer / CC BY-SA 2.0"
+    },
+    {
+      "id": "halvorsen",
+      "name": "Ole Andreas Halvorsen",
+      "source": "Viking Global Investors 공식 팀 페이지",
+      "url": "https://vikingglobal.com/our-team/",
+      "downloadedAs": "raw/halvorsen_src.png",
+      "credit": "Viking Global Investors 공식 프로필 사진(600x600 원본)",
+      "licenseNote": "운용사 공식 홈페이지 사진. 사용은 앱 소유자가 결정."
+    },
+    {
+      "id": "lilu",
+      "name": "Li Lu",
+      "source": "Himalaya Capital 공식 홈페이지",
+      "url": "https://himcap.com/",
+      "downloadedAs": "raw/lilu.jpg",
+      "credit": "Himalaya Capital 공식 인물 사진",
+      "licenseNote": "운용사 공식 홈페이지 사진. 사용은 앱 소유자가 결정."
+    },
+    {
+      "id": "hohn",
+      "name": "Christopher Hohn",
+      "source": "Wikimedia Commons",
+      "url": "https://commons.wikimedia.org/wiki/File:Chris_Hohn_GFSS_2023.jpg",
+      "downloadedAs": "raw/hohn_src.jpg",
+      "credit": "Foreign, Commonwealth & Development Office / CC BY 2.0"
+    }
+  ]
+}

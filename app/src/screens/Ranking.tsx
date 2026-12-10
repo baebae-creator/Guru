@@ -90,7 +90,7 @@ export function RankingScreen({ go }: { go: (r: Route) => void }) {
                   {i + 1}
                 </Text>
               </View>
-              <Avatar name={g.nameEn || g.nameKo} size={42} />
+              <Avatar name={g.nameEn || g.nameKo} guruId={g.id} size={42} />
               <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Text style={[T.h3, { fontSize: 14.5 }]} numberOfLines={1}>

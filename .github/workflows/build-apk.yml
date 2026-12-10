@@ -1,0 +1,81 @@
+name: build-apk
+
+# 구루팔로우 APK 빌드 (EAS 클라우드 무료 한도 소진 → GitHub Actions 프리빌드)
+#  · arm64-v8a 전용(Galaxy S23+ 등). ABI 4종을 다 구우면 50분 걸린다.
+#  · 결과: Release 에 APK 첨부 → 로그인 없이 내려받는 공개 링크
+#  · 배포용이 아니라 기기 설치·푸시 확인용 테스트 APK 다(debug 키로 서명).
+#
+# 아래 EXPO_PUBLIC_SUPABASE_* 는 앱 번들에 그대로 들어가는 공개 값(supabase publishable/anon 키)이다.
+# 실제 보호는 DB 의 RLS 와 RPC 두 개가 하고, 테이블 직접 접근은 막혀 있다.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - ".github/workflows/build-apk.yml"
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+env:
+  EXPO_PUBLIC_SUPABASE_URL: "https://kjoorysxugzmvzivpvef.supabase.co"
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtqb29yeXN4dWd6bXZ6aXZwdmVmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4ODM2MTksImV4cCI6MjExMjQ1OTYxOX0.Y52hGdjSEGJA40eCuShVpf9tg_bOiHajzwFUB3W8liY"
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        working-directory: app
+        run: npm install --no-audit --no-fund
+
+      - name: Prebuild Android project
+        working-directory: app
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Check google-services.json
+        run: test -f app/android/app/google-services.json && echo "google-services.json OK"
+
+      - name: Assemble release APK (arm64-v8a)
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          find app/android/app/build/outputs/apk -name "*.apk" -exec cp {} out/gurufollow.apk \;
+          ls -lh out
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gurufollow-apk
+          path: out/gurufollow.apk
+          retention-days: 14
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="apk-${{ github.run_number }}"
+          gh release create "$TAG" out/gurufollow.apk \
+            --title "구루팔로우 APK ${{ github.run_number }}" \
+            --notes "커밋 ${{ github.sha }} · arm64-v8a 테스트 APK" \
+            --repo "${{ github.repository }}"

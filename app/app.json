@@ -2,6 +2,7 @@
   "expo": {
     "name": "구루팔로우",
     "slug": "gurufollow",
+    "owner": "baebae-creator",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -17,6 +18,7 @@
     },
     "android": {
       "package": "com.baebae.gurufollow",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#0B0D12",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -36,6 +38,11 @@
           "color": "#F59E0B"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "6a6cc59f-fdb6-45d5-b4a4-ea6829cb5eaf"
+      }
+    }
   }
 }

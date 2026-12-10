@@ -12,3 +12,6 @@ _ranking_ref.html
 dist-android/
 __pycache__/
 *.pyc
+.secrets/
+app/.env
+.env.worker

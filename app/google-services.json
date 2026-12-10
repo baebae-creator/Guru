@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "15069148609",
+    "project_id": "gurufollow-12cf9",
+    "storage_bucket": "gurufollow-12cf9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:15069148609:android:2c2d80a50cc1f7727a2b40",
+        "android_client_info": {
+          "package_name": "com.baebae.gurufollow"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDIzoTwZQPn5Mp2z2HU2aoVxXUmuqzQa1Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

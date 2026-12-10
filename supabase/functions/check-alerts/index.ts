@@ -510,7 +510,10 @@ export async function run(opts: { dryRun?: boolean; only?: "all" | "filings" | "
   return { sent: messages.length, deadTokens: dead.size, jobs: jobs.length };
 }
 
-if (import.meta.main) {
+// Edge Functions 런타임에서는 이 파일 자체가 엔트리라 import.meta.main 이 true 다.
+// 그대로 두면 Deno.serve 에 닿지 못하고 요청이 150초 뒤 IDLE_TIMEOUT 으로 끊긴다.
+// 배포(인자 없음)는 serve 로, 로컬 실행은 인자를 줄 때(--dry-run)만 스크립트로 돈다.
+if (import.meta.main && Deno.args.length > 0) {
   const dryRun = Deno.args.includes("--dry-run");
   run({ dryRun }).then((r) => console.log(JSON.stringify(r, null, 1))).catch((e) => {
     console.error(e);

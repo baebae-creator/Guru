@@ -112,26 +112,46 @@ expo-notifications 토큰  ───────▶  push_subscriptions  ◀─�
 
 ### 실기기 푸시 켜기
 
+**2026-12-10 현재 이미 세팅된 것** (다시 만들 필요 없음)
+
+| 항목 | 값 |
+| --- | --- |
+| Supabase 프로젝트 | `gurufollow` · ref `kjoorysxugzmvzivpvef` · 서울(ap-northeast-2) · 무료 |
+| 마이그레이션 | `001_push_alerts.sql` 적용 완료 (`push_subscriptions`·`sent_alerts`, RLS 켜짐) |
+| 워커 | Edge Function `check-alerts` 배포 + `pg_cron` `gf-check-alerts` 15분(`*/15 * * * *`) |
+| 워커 호출 키 | Edge Secret `ALERTS_TRIGGER_SECRET` · `.../check-alerts?key=<secret>` |
+| Firebase | 프로젝트 `gurufollow-12cf9` · Android 앱 `com.baebae.gurufollow` |
+| `google-services.json` | `app/google-services.json` (커밋됨) |
+| FCM V1 키 | `firebase-adminsdk-fbsvc@gurufollow-12cf9.iam.gserviceaccount.com` → Expo 자격증명에 등록 |
+| Expo 프로젝트 | `@baebae-creator/gurufollow` · projectId `6a6cc59f-fdb6-45d5-b4a4-ea6829cb5eaf` (`app.json` `extra.eas.projectId`) |
+| APK | `.github/workflows/build-apk.yml` (arm64-v8a, Release 첨부) |
+
+**처음부터 다시 세팅할 때**
+
 1. **Supabase** 프로젝트를 만들고 `supabase/migrations/001_push_alerts.sql` 을 적용한다
    (`supabase db push` 또는 SQL 편집기에 붙여 실행).
+   무료 플랜은 계정당 활성 프로젝트 2개까지라, 다른 무료 프로젝트를 pause 해 자리를 만든다.
 2. 앱 빌드 환경에 `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` 를 넣는다
-   (로컬은 `app/.env`, EAS 는 `eas secret`/`eas.json` 의 build env).
+   (로컬은 `app/.env`). anon 키는 앱 번들에 들어가는 공개 키이고, 보호는 RLS·RPC 가 한다.
 3. **Firebase(Android)** — Firebase 콘솔에서 앱 `com.baebae.gurufollow` 를 추가하고
-   `google-services.json` 을 `app/` 에 둔 뒤, 서비스 계정 키(FCM V1)를 EAS 에 올린다:
-   `npx eas-cli credentials` → Android → `com.baebae.gurufollow` → Push Notifications →
-   "Upload a Google Service Account Key" (Firebase 프로젝트 설정 → 서비스 계정 → 새 비공개 키).
-   Expo Push 가 이 키로 FCM V1 을 통해 전달한다.
-4. **iOS** 는 Apple 푸시 키(.p8)를 같은 `eas credentials` 메뉴에서 올린다.
+   `google-services.json` 을 `app/` 에 둔 뒤, 서비스 계정 키(FCM V1)를 Expo 자격증명에 올린다:
+   expo.dev → 프로젝트 → Settings → Credentials → `com.baebae.gurufollow` →
+   "FCM V1 service account key" → Add (Firebase 프로젝트 설정 → 서비스 계정 → 새 비공개 키).
+4. **iOS** 는 Apple 푸시 키(.p8)를 같은 Credentials 화면에서 올린다.
 5. **워커 스케줄** — 15분마다 도는 두 가지 방법 중 하나.
+   - **Supabase 안에서(현재 방식)**: `scripts/schedule_alerts.py` 가 Edge Secret 을 넣고
+     `pg_cron` + `pg_net` 잡을 만든다. 함수는 `?key=<ALERTS_TRIGGER_SECRET>` 없이는 403.
    - **GitHub Actions**: `deploy/check-alerts.workflow.yml` 을 `.github/workflows/check-alerts.yml` 로
      복사해 커밋하고, 저장소 시크릿에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
      (필요 시) `EXPO_ACCESS_TOKEN`, `GURU_UA` 를 넣는다.
      (워크플로 파일은 GitHub App 에 `workflows` 권한이 있어야 푸시되므로, 이 파일은 `deploy/` 에
      템플릿으로 두었다.)
-   - **Supabase 안에서**: `supabase functions deploy check-alerts` 후 `pg_cron` + `pg_net` 으로
-     15분마다 `https://<project>.functions.supabase.co/check-alerts` 를 호출한다.
-6. Expo Go 에서는 SDK 53+ 부터 원격 푸시가 제한된다. 실기기 확인은 development build
-   (`npx eas build --profile development`)로 한다.
+6. Expo Go 에서는 SDK 53+ 부터 원격 푸시가 제한된다. 실기기 확인은 development build 나
+   `build-apk` 워크플로가 만든 APK 로 한다.
+
+> Edge Function 은 `import.meta.main` 이 true 로 도는 런타임이라, 파일 끝의
+> `if (import.meta.main)` 만 두면 `Deno.serve` 에 닿지 못해 요청이 150초 뒤 IDLE_TIMEOUT 으로 끊긴다.
+> `if (import.meta.main && Deno.args.length > 0)` 로 두어 배포 시에는 항상 serve 하게 했다.
 
 ```bash
 python3 scripts/check_alerts.py --dry-run                    # 발송 없이 확인

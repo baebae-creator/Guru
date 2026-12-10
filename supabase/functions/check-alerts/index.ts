@@ -140,7 +140,7 @@ async function loadSubs(): Promise<Sub[]> {
 
 async function loadSentKeys(): Promise<Set<string>> {
   if (!SUPABASE_URL || !SERVICE_KEY) return new Set();
-  const since = new Date(Date.now() - 2 * 864e5).toISOString();
+  const since = new Date(Date.now() - 10 * 864e5).toISOString(); // 13F 관찰 기간(5일)보다 넉넉히
   const rows = (await jfetch(
     `${SUPABASE_URL}/rest/v1/sent_alerts?select=alert_key&sent_at=gte.${encodeURIComponent(since)}`,
     { headers: supaHeaders() },

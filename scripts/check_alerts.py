@@ -107,7 +107,7 @@ class Supabase:
         )
         return rows or []
 
-    def sent_keys(self, since_days: int = 2) -> set[str]:
+    def sent_keys(self, since_days: int = 10) -> set[str]:
         since = (datetime.now(timezone.utc) - timedelta(days=since_days)).isoformat()
         rows = http_json(
             f"{self.url}/rest/v1/sent_alerts?select=alert_key&sent_at=gte.{urllib.parse.quote(since)}",

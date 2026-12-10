@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, S, T } from '../theme';
 import { OFFERS, purchasePro, type PlanId } from '../lib/pro';
 import { PLANS, YEARLY_SAVE_PCT, useStore } from '../store';
@@ -36,6 +37,7 @@ const HEADLINE: Record<string, { kicker: string; title: string; body: string }> 
 
 export function ProModal() {
   const { proModal, closePro, setPro, pro } = useStore();
+  const insets = useSafeAreaInsets();
   const [plan, setPlan] = useState<PlanId>('yearly');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -58,7 +60,7 @@ export function ProModal() {
   return (
     <Modal transparent visible={open} animationType="fade" onRequestClose={closePro}>
       <View style={styles.backdrop}>
-        <View style={styles.sheet} nativeID="gf-pro-sheet">
+        <View style={[styles.sheet, { paddingBottom: 18 + (Platform.OS === 'web' ? 0 : insets.bottom) }]} nativeID="gf-pro-sheet">
           <View style={styles.grabber} />
           <View style={styles.head}>
             <Pill label={head.kicker} tone="amber" />

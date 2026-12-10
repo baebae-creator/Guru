@@ -37,6 +37,13 @@
         {
           "color": "#F59E0B"
         }
+      ],
+      [
+        "expo-navigation-bar",
+        {
+          "style": "light",
+          "enforceContrast": false
+        }
       ]
     ],
     "extra": {

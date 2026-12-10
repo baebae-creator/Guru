@@ -1,7 +1,8 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as NavigationBar from 'expo-navigation-bar';
 import { ProModal } from './src/components/ProModal';
 import { Icon, type IconName } from './src/components/Icon';
 import { C } from './src/theme';
@@ -30,10 +31,18 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
   document.head.appendChild(el);
 }
 
+/** 인셋이 0으로 보고되는 예외(웹·측정 전 첫 프레임)에서도 상태바에 붙지 않게 두는 최소 여백. */
+const MIN_TOP = 12;
+
 function Shell() {
   const [route, setRoute] = useState<Route>({ name: 'radar' });
   const [stack, setStack] = useState<Route[]>([]);
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+
+  // 인셋이 0으로 보고되는 예외(웹·측정 전 첫 프레임)에서도 헤더가 상태바에 붙지 않게 최소값을 둔다.
+  const padTop = Platform.OS === 'web' ? 0 : Math.max(insets.top, MIN_TOP);
+  const padBottom = Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 10);
 
   const go = useCallback((r: Route) => {
     setStack((s) => [...s, route]);
@@ -74,11 +83,11 @@ function Shell() {
 
   return (
     <View style={styles.page}>
-      <SafeAreaView style={[styles.shell, width > 560 && styles.shellWide]}>
+      <View style={[styles.shell, width > 560 && styles.shellWide, { paddingTop: padTop }]}>
         <StatusBar style="light" />
         <View style={{ flex: 1 }}>{content}</View>
         {isTab(route) ? (
-          <View style={styles.tabbar}>
+          <View style={[styles.tabbar, { paddingBottom: padBottom }]}>
             {TABS.map((t) => {
               const on = currentTab === t.key;
               return (
@@ -107,7 +116,7 @@ function Shell() {
           </View>
         ) : null}
         <ProModal />
-      </SafeAreaView>
+      </View>
     </View>
   );
 }
@@ -118,10 +127,23 @@ export default function App() {
     configurePush();
   }, []);
 
+  // 안드로이드 하단 내비게이션 바: 어두운 화면에 맞춰 밝은 아이콘으로 고정(버튼식·제스처식 공통).
+  useEffect(() => {
+    if (Platform.OS === 'android') {
+      try {
+        NavigationBar.setStyle('light');
+      } catch {
+        // 구형 기기·미지원 조합은 조용히 넘어간다.
+      }
+    }
+  }, []);
+
   return (
-    <StoreProvider>
-      <Shell />
-    </StoreProvider>
+    <SafeAreaProvider>
+      <StoreProvider>
+        <Shell />
+      </StoreProvider>
+    </SafeAreaProvider>
   );
 }
 
@@ -145,7 +167,6 @@ const styles = StyleSheet.create({
     borderTopColor: C.border,
     backgroundColor: C.navBg,
     paddingTop: 9,
-    paddingBottom: Platform.OS === 'web' ? 12 : 10,
   },
   tab: { flex: 1, alignItems: 'center', paddingBottom: 2, outlineWidth: 0 } as object,
 });

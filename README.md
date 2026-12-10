@@ -105,7 +105,7 @@ expo-notifications 토큰  ───────▶  push_subscriptions  ◀─�
   앱은 테이블에 직접 접근하지 못하고 `gf_sync_subscription` / `gf_delete_subscription` 두 함수만 쓴다.
 - 워커: `scripts/check_alerts.py`(로컬·GitHub Actions) 와 `supabase/functions/check-alerts/index.ts`
   (Supabase Edge Function, Deno). 두 구현은 같은 규칙을 쓰므로 한쪽을 고치면 다른 쪽도 같이 고칠 것.
-- 발송 문구 예: `워런 버핏 매수 — DAL 1.8→1.9% (+12%) · LEN 신규 0.7%`,
+- 발송 문구 예: `워런 버핏 매수 — DAL +12% (비중 1.8%) · LEN +99% (비중 0.7%)`,
   `NVDA 📉 -5.2% — 주가가 5.2% 떨어졌어요 ($132.40)`.
 - 같은 공시·같은 날 급등락은 `sent_alerts` 키로 한 번만 보낸다. Expo 가 `DeviceNotRegistered`
   를 돌려준 토큰은 구독에서 지운다.

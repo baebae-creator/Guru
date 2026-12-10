@@ -251,10 +251,8 @@ function label(c: Change): string {
   const name = issuerName(c.issuer);
   if (c.kind === "new") return `${name} 신규 ${(c.weight * 100).toFixed(1)}%`;
   if (c.kind === "soldOut") return `${name} 전량 매도`;
-  const prevW = c.prevWeight * 100;
-  const curW = c.weight * 100;
-  const digits = prevW.toFixed(1) === curW.toFixed(1) ? 2 : 1;
-  return `${name} ${prevW.toFixed(digits)}→${curW.toFixed(digits)}% (${pctText(c.delta ?? 0)})`;
+  // 주식수 변동(매매 규모)을 앞세우고, 비중은 참고로 뒤에 붙인다.
+  return `${name} ${pctText(c.delta ?? 0)} (비중 ${(c.weight * 100).toFixed(1)}%)`;
 }
 
 function diffFilings(cur: Map<string, Position>, prev: Map<string, Position>): { buys: Change[]; sells: Change[] } {

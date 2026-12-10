@@ -262,9 +262,8 @@ def _label(p: dict) -> str:
         return f"{name} 신규 {p['weight'] * 100:.1f}%"
     if p["kind"] == "soldOut":
         return f"{name} 전량 매도"
-    prev_w, cur_w = p["prevWeight"] * 100, p["weight"] * 100
-    digits = 1 if f"{prev_w:.1f}" != f"{cur_w:.1f}" else 2
-    return f"{name} {prev_w:.{digits}f}→{cur_w:.{digits}f}% ({_pct(p['delta'])})"
+    # 주식수 변동(매매 규모)을 앞세우고, 비중은 참고로 뒤에 붙인다.
+    return f"{name} {_pct(p['delta'])} (비중 {p['weight'] * 100:.1f}%)"
 
 
 def filing_messages(guru: dict, diff: dict, followers: list[dict]) -> list[dict]:

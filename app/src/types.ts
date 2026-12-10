@@ -32,7 +32,40 @@ export interface Return13F {
   method: string;
 }
 
+export interface Form4Transaction {
+  date: string;
+  code: string;
+  label: string;
+  shares: number;
+  price: number | null;
+  value: number | null;
+  disposed: boolean;
+  sharesAfter: number | null;
+  derivative: boolean;
+  security: string;
+  url?: string;
+}
+
+/** SEC Form 4(내부자 매매)로만 보여 주는 인물의 최신 지분·거래. */
+export interface Form4Info {
+  issuer: string;
+  ticker: string;
+  relationship: string;
+  sharesOwned: number;
+  ownershipPct: number | null;
+  /** 보유 주식 수 × 최신 주가(추정). Form 4만으로 전체 지분을 알 수 없으면 null. */
+  marketValue?: number | null;
+  marketValueLabel?: string;
+  latestDate: string | null;
+  /** 보유 주식 수를 확인한 공시의 기준일(최근 공시와 다를 수 있다). */
+  ownershipAsOf?: string | null;
+  transactions: Form4Transaction[];
+}
+
 export interface Guru {
+  /** 13F 기관·펀드(기본) 또는 Form 4 내부자 공시 인물. */
+  kind?: '13f' | 'form4';
+  form4?: Form4Info;
   id: string;
   nameKo: string;
   nameEn: string;
@@ -126,6 +159,9 @@ export interface Dataset {
   latestReportDate: string;
   guruCount: number;
   gurusWithData: number;
+  /** Form 4(내부자 공시)로 추가된 인물 수. */
+  form4Count?: number;
+  form4Source?: string;
   gurus: Guru[];
   consensus: Consensus[];
   stocks: Stock[];

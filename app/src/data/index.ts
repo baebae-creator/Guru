@@ -1,7 +1,46 @@
 import type { Dataset, Guru, Stock } from '../types';
 import raw from './gurus_13f.json';
+import rawForm4 from './form4_gurus.json';
+import { koName } from './ko';
 
-export const data = raw as unknown as Dataset;
+const base = raw as unknown as Dataset;
+
+/**
+ * 13F 데이터셋에 Form 4(내부자) 구루를 합친다.
+ * - 젠슨 황(jensen)은 NVIDIA 13F(nvidia)에 Form 4 정보를 붙여 한 사람으로 보여 준다.
+ * - 나머지는 별도 구루로 추가하고, 13F 뒤 순위를 붙인다.
+ */
+function mergeGurus(): Guru[] {
+  const out: Guru[] = base.gurus.map((g) => ({ ...g, kind: g.kind ?? '13f' }));
+  const f4 = ((rawForm4 as unknown as { gurus?: Guru[] }).gurus ?? []).slice();
+  f4.sort((a, b) => (b.totalValue ?? 0) - (a.totalValue ?? 0));
+  let rank = Math.max(0, ...out.map((g) => g.rank || 0));
+  for (const f of f4) {
+    const target =
+      f.id === 'jensen'
+        ? out.find((g) => g.id === 'nvidia')
+        : out.find((g) => g.id === f.id);
+    if (target) {
+      target.form4 = f.form4;
+      if (f.form4) {
+        target.note = [target.note, f.note].filter(Boolean).join(' ');
+      }
+      continue;
+    }
+    out.push({ ...f, rank: ++rank });
+  }
+  return out;
+}
+
+const mergedGurus = mergeGurus();
+
+export const data: Dataset = {
+  ...base,
+  gurus: mergedGurus,
+  guruCount: mergedGurus.length,
+  form4Count: (rawForm4 as unknown as { gurus?: Guru[] }).gurus?.length ?? 0,
+  form4Source: 'SEC EDGAR Form 4',
+};
 
 /** SEC 원문은 28자에서 잘리고 대문자·중복 공백이 많아 화면용 이름으로 다듬는다. */
 const NAME_MAP: Record<string, string> = {
@@ -167,11 +206,15 @@ export function searchStocks(q: string, limit = 20): Stock[] {
   for (const st of data.stocks) {
     const tick = (st.ticker ?? '').toLowerCase();
     const name = st.issuer.toLowerCase();
+    const ko = (koName(st.ticker) ?? '').toLowerCase();
     let score = -1;
     if (tick === s) score = 100;
+    else if (ko && ko === s) score = 98;
     else if (tick.startsWith(s)) score = 80;
+    else if (ko && ko.startsWith(s)) score = 78;
     else if (name.startsWith(s)) score = 70;
-    else if (name.includes(s)) score = 50;
+    else if (name.split(/\s+/).some((w) => w.startsWith(s))) score = 50;
+    else if (ko && ko.includes(s)) score = 48;
     else if ((st.ticker ?? '').toLowerCase().includes(s)) score = 30;
     if (score > 0) scored.push({ s: st, score });
   }

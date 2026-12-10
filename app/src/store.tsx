@@ -71,9 +71,11 @@ function migrateNotif(raw: unknown): NotifSettings {
   };
 }
 
-/** 관심 종목은 CUSIP 으로 저장되므로 서버에는 티커로 바꿔 보낸다. */
-const watchTickers = (cusips: string[]) =>
-  cusips.map((c) => tickerForCusip(c)).filter((t): t is string => !!t);
+/** 관심 종목은 이제 티커(심볼)로 저장한다. 예전 CUSIP 저장값은 티커로 옮긴다. */
+const watchTickers = (watch: string[]) =>
+  watch.map((w) => (/^[A-Z0-9]{9}$/.test(w) ? tickerForCusip(w) ?? w : w)).filter(Boolean);
+
+const migrateWatch = (watch: string[]) => watchTickers(watch);
 
 interface Store extends Persisted {
   ready: boolean;
@@ -87,10 +89,12 @@ interface Store extends Persisted {
   setPro: (v: boolean) => void;
   toggleFollow: (id: string) => 'followed' | 'unfollowed' | 'limit';
   isFollowing: (id: string) => boolean;
-  submitSearch: (q: string) => 'ok' | 'limit';
+  /** 결과를 실제로 열 때만 무료 검색 1회를 센다. */
+  consumeSearch: (q: string) => 'ok' | 'limit';
   removeRecent: (q: string) => void;
-  toggleWatch: (cusip: string) => void;
-  isWatched: (cusip: string) => boolean;
+  /** 종목 키(티커). 13F 종목은 티커가 없을 때만 CUSIP. */
+  toggleWatch: (key: string) => void;
+  isWatched: (key: string) => boolean;
   setNotif: (k: keyof NotifSettings, v: boolean) => void;
   openPro: (reason?: ProReason) => void;
   closePro: () => void;
@@ -112,7 +116,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const s = await AsyncStorage.getItem(KEY);
         if (s) {
           const p = JSON.parse(s) as Partial<Persisted>;
-          setState({ ...DEFAULT, ...p, notif: migrateNotif(p.notif) });
+          setState({ ...DEFAULT, ...p, notif: migrateNotif(p.notif), watch: migrateWatch(p.watch ?? []) });
         }
       } catch {
         // 저장소를 못 읽어도 앱은 기본값으로 동작한다.
@@ -177,11 +181,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [state.follows, state.pro],
   );
 
-  const submitSearch = useCallback(
+  const consumeSearch = useCallback(
     (q: string): 'ok' | 'limit' => {
       const text = q.trim();
       const d = today();
       const used = state.searchDate === d ? state.searchCount : 0;
+      if (!text) return 'ok';
       if (!state.pro && used >= FREE_SEARCH_PER_DAY) {
         setProModal('search');
         return 'limit';
@@ -203,10 +208,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const toggleWatch = useCallback(
-    (cusip: string) =>
+    (key: string) =>
       setState((s) => ({
         ...s,
-        watch: s.watch.includes(cusip) ? s.watch.filter((c) => c !== cusip) : [...s.watch, cusip],
+        watch: s.watch.includes(key) ? s.watch.filter((c) => c !== key) : [...s.watch, key],
       })),
     [],
   );
@@ -237,7 +242,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setPro,
       toggleFollow,
       isFollowing: (id: string) => state.follows.includes(id),
-      submitSearch,
+      consumeSearch,
       removeRecent,
       toggleWatch,
       isWatched: (c: string) => state.watch.includes(c),
@@ -246,7 +251,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       closePro: () => setProModal(null),
       resetAll,
     };
-  }, [state, ready, proModal, pushState, enablePush, setPro, toggleFollow, submitSearch, removeRecent, toggleWatch, setNotif, resetAll]);
+  }, [state, ready, proModal, pushState, enablePush, setPro, toggleFollow, consumeSearch, removeRecent, toggleWatch, setNotif, resetAll]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

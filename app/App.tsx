@@ -75,7 +75,7 @@ function Shell() {
       case 'guru':
         return <GuruScreen id={route.id} go={go} back={back} />;
       case 'stock':
-        return <StockScreen cusip={route.cusip} go={go} back={back} />;
+        return <StockScreen cusip={route.cusip} symbol={route.symbol} fallbackName={route.label} go={go} back={back} />;
     }
   })();
 

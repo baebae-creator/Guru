@@ -99,5 +99,6 @@ export const SECTOR_COLORS: Record<string, string> = {
   'Real Estate': '#84CC16',
   Utilities: '#06B6D4',
   'Index / ETF': '#64748B',
+  Crypto: '#F7931A',
   Other: '#475569',
 };

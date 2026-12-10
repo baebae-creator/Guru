@@ -15,3 +15,10 @@ __pycache__/
 .secrets/
 app/.env
 .env.worker
+supabase/.temp/
+scripts/photos/raw/
+shots/new/
+shots/avatar_contact.png
+shots/check2.png
+shots/check6.png
+shots/oaktree_check.png

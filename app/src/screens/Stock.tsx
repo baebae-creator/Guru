@@ -1,18 +1,100 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { C, S, T } from '../theme';
-import { Avatar, Card, ChangeBadge, Disclaimer, IconButton, Pill } from '../components/UI';
-import { FlowBar } from '../components/Charts';
+import { Avatar, Btn, Card, ChangeBadge, Disclaimer, IconButton, Pill } from '../components/UI';
+import { FlowBar, PriceChart } from '../components/Charts';
+import { CryptoPanel } from '../components/CryptoPanel';
 import { Icon } from '../components/Icon';
-import { compactName, guruNameEn, money, stockByCusip, weightText } from '../data';
+import { compactName, data, guruNameEn, money, stockByCusip, weightText } from '../data';
+import { koName, koSector } from '../data/ko';
 import { sectorLabel, sectorOf, sectorColor } from '../data/sectors';
+import {
+  amountText,
+  axisDate,
+  loadChart,
+  marketTimeText,
+  percentText,
+  priceText,
+  rangeText,
+  RANGES,
+  type ChartRange,
+  type MarketChart,
+} from '../lib/market';
 import { useStore } from '../store';
 import type { Route } from '../nav';
 
-export function StockScreen({ cusip, go, back }: { cusip: string; go: (r: Route) => void; back: () => void }) {
-  const s = stockByCusip(cusip);
-  const { isWatched, toggleWatch } = useStore();
-  if (!s) {
+export function StockScreen({
+  cusip,
+  symbol,
+  fallbackName,
+  go,
+  back,
+}: {
+  cusip?: string;
+  symbol?: string;
+  fallbackName?: string;
+  go: (r: Route) => void;
+  back: () => void;
+}) {
+  const s = cusip ? stockByCusip(cusip) : undefined;
+  const sym = symbol ?? s?.ticker;
+  const key = sym ?? cusip ?? '';
+  const { isWatched, toggleWatch, pro, openPro } = useStore();
+  const watched = isWatched(key);
+
+  const [range, setRange] = useState<ChartRange>('1M');
+  const [chart, setChart] = useState<MarketChart | null>(null);
+  const [loading, setLoading] = useState(!!sym);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    if (!sym) {
+      setLoading(false);
+      setChart(null);
+      return;
+    }
+    let alive = true;
+    setLoading(true);
+    setFailed(false);
+    loadChart(sym, range).then((c) => {
+      if (!alive) return;
+      setChart(c);
+      setFailed(!c);
+      setLoading(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [sym, range, reload]);
+
+  const insiders = useMemo(
+    () =>
+      sym
+        ? data.gurus.filter((g) => g.kind === 'form4' && (g.form4?.ticker ?? '').toUpperCase() === sym.toUpperCase())
+        : [],
+    [sym],
+  );
+
+  const crypto = !!sym && sym.endsWith('-USD');
+  const displayName = koName(sym) ?? fallbackName ?? (s ? compactName(s.issuer) : sym ?? cusip ?? '');
+  const englishName = s ? compactName(s.issuer) : chart?.name ?? sym ?? '';
+
+  const price = chart?.price ?? null;
+  const dailyPct = chart?.changePercent ?? null;
+  const up = (dailyPct ?? 0) >= 0;
+  const tone = dailyPct == null ? C.textSub : up ? C.greenBright : C.redBright;
+
+  const periodPct = useMemo(() => {
+    if (!chart || chart.points.length < 2) return null;
+    const first = chart.points[0].c;
+    const last = chart.points[chart.points.length - 1].c;
+    if (!first) return null;
+    return ((last - first) / first) * 100;
+  }, [chart]);
+  const lineColor = (periodPct ?? dailyPct ?? 0) >= 0 ? C.green : C.red;
+
+  if (!s && !sym) {
     return (
       <View style={{ padding: S.screenX }}>
         <Text style={T.body}>종목 정보를 찾지 못했습니다.</Text>
@@ -20,12 +102,11 @@ export function StockScreen({ cusip, go, back }: { cusip: string; go: (r: Route)
     );
   }
 
-  const watched = isWatched(s.cusip);
-  const sector = sectorOf(s.ticker, s.issuer);
+  const sector = s ? sectorOf(s.ticker, s.issuer) : koSector(sym) ?? chart?.exchange ?? 'Other';
   const color = sectorColor(sector);
-  const bought = s.holders.filter((h) => h.change === 'new' || h.change === 'increase');
-  const sold = s.holders.filter((h) => h.change === 'decrease');
-  const held = s.holders.filter((h) => h.change === 'unchanged');
+  const bought = s ? s.holders.filter((h) => h.change === 'new' || h.change === 'increase') : [];
+  const sold = s ? s.holders.filter((h) => h.change === 'decrease') : [];
+  const held = s ? s.holders.filter((h) => h.change === 'unchanged') : [];
   const boughtValue = bought.reduce((a, h) => a + h.value, 0);
   const soldValue = sold.reduce((a, h) => a + h.value, 0);
 
@@ -37,7 +118,7 @@ export function StockScreen({ cusip, go, back }: { cusip: string; go: (r: Route)
           name="bookmark"
           active={watched}
           color={watched ? C.amber : C.text}
-          onPress={() => toggleWatch(s.cusip)}
+          onPress={() => toggleWatch(key)}
           accessibilityLabel="관심 종목"
         />
       </View>
@@ -45,106 +126,349 @@ export function StockScreen({ cusip, go, back }: { cusip: string; go: (r: Route)
       <View style={{ paddingHorizontal: S.screenX }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
           <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={[T.display, { fontSize: 26, letterSpacing: -0.5 }]}>{s.ticker ?? s.cusip}</Text>
+            <Text style={[T.display, { fontSize: 26, letterSpacing: -0.5 }]}>{sym ?? cusip}</Text>
             <Text style={[T.meta, { marginTop: 3 }]} numberOfLines={1}>
-              {compactName(s.issuer)}
+              {displayName}
+              {englishName && englishName !== displayName ? ` · ${englishName}` : ''}
             </Text>
           </View>
-          <Pill label={`${s.holderCount}명 보유`} tone="green" size="md" />
+          {s ? (
+            <Pill label={`${s.holderCount}명 보유`} tone="green" size="md" />
+          ) : crypto ? (
+            <Pill label="코인 24시간" tone="amber" size="md" />
+          ) : (
+            <Pill label="13F 없음" tone="outline" size="md" />
+          )}
         </View>
 
         <View style={{ flexDirection: 'row', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
           <View style={[styles.sectorPill, { backgroundColor: `${color}26`, borderColor: `${color}66` }]}>
             <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
-            <Text style={{ fontSize: 11.5, fontWeight: '700', color }}>{sectorLabel(sector)}</Text>
+            <Text style={{ fontSize: 11.5, fontWeight: '700', color }}>
+              {s ? sectorLabel(sector) : koSector(sym) ? sectorLabel(sector) : chart?.exchangeName || '시세'}
+            </Text>
           </View>
-          <Pill label={classLabel(s.titleOfClass)} tone="neutral" />
-          <Pill label={`CUSIP ${s.cusip}`} tone="neutral" />
+          {chart ? <Pill label={chart.currency} tone="neutral" /> : null}
+          {chart && chart.instrumentType !== 'CRYPTOCURRENCY' ? (
+            <Pill
+              label={chart.instrumentType === 'ETF' ? 'ETF' : chart.instrumentType === 'INDEX' ? '지수' : '주식'}
+              tone="neutral"
+            />
+          ) : null}
+          {s ? <Pill label={`CUSIP ${s.cusip}`} tone="neutral" /> : null}
         </View>
       </View>
 
+      {/* ── 실시간 시세 + 차트 ─────────────────────────────────────────── */}
       <Card style={{ marginHorizontal: S.screenX, marginTop: 16 }} pad={16}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={[T.h3, { fontSize: 14 }]}>분기 자금 흐름</Text>
-          <Icon name="trendUp" size={16} color={C.textFaint} />
-        </View>
-        <View style={{ marginTop: 14 }}>
-          <FlowBar sold={soldValue} bought={boughtValue} height={14} />
-        </View>
-        <View style={{ flexDirection: 'row', marginTop: 12 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 19, fontWeight: '700', color: C.redBright, fontVariant: ['tabular-nums'] }}>
-              {money(soldValue)}
-            </Text>
-            <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>매도·축소 {sold.length}명</Text>
-          </View>
-          <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            <Text style={{ fontSize: 19, fontWeight: '700', color: C.greenBright, fontVariant: ['tabular-nums'] }}>
-              {money(boughtValue)}
-            </Text>
-            <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>매수·확대 {bought.length}명</Text>
-          </View>
-        </View>
-        <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 10 }}>
-          유지 {held.length}명 · 금액은 이번 분기 13F 보고값입니다.
-        </Text>
+        {!sym ? (
+          <Text style={[T.meta, { paddingVertical: 18 }]}>이 종목은 티커가 없어 시세 차트를 표시할 수 없습니다.</Text>
+        ) : (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+              <View style={{ flex: 1 }}>
+                {loading && !chart ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
+                    <ActivityIndicator size="small" color={C.greenBright} />
+                    <Text style={[T.meta, { fontSize: 12 }]}>시세를 불러오는 중…</Text>
+                  </View>
+                ) : (
+                  <>
+                    <Text style={[T.numLg, { color: C.text }]}>{priceText(price, chart?.currency)}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 5 }}>
+                      <Text style={{ fontSize: 13.5, fontWeight: '700', color: tone, fontVariant: ['tabular-nums'] }}>
+                        {amountText(chart?.change, chart?.currency)}
+                      </Text>
+                      <View
+                        style={{
+                          backgroundColor: dailyPct == null ? C.surfaceAlt : up ? C.greenBg : C.redBg,
+                          borderRadius: S.pill,
+                          paddingHorizontal: 8,
+                          paddingVertical: 2,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: tone, fontVariant: ['tabular-nums'] }}>
+                          {percentText(dailyPct)}
+                        </Text>
+                      </View>
+                    </View>
+                  </>
+                )}
+              </View>
+              {periodPct != null ? (
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={{ fontSize: 11, color: C.textFaint }}>{RANGES.find((r) => r.key === range)?.label} 수익률</Text>
+                  <Text
+                    style={{
+                      fontSize: 15,
+                      fontWeight: '700',
+                      color: periodPct >= 0 ? C.greenBright : C.redBright,
+                      marginTop: 2,
+                      fontVariant: ['tabular-nums'],
+                    }}
+                  >
+                    {percentText(periodPct)}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 4, marginTop: 14, marginBottom: 6 }}>
+              {RANGES.map((r) => {
+                const on = r.key === range;
+                return (
+                  <Pressable
+                    key={r.key}
+                    onPress={() => setRange(r.key)}
+                    accessibilityLabel={`차트 기간 ${r.label}`}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 6,
+                      borderRadius: S.pill,
+                      alignItems: 'center',
+                      backgroundColor: on ? C.surfaceHi : 'transparent',
+                    }}
+                  >
+                    <Text style={{ fontSize: 11.5, fontWeight: '700', color: on ? C.text : C.textFaint }}>{r.key}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {failed ? (
+              <View style={{ height: 176, alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+                <Text style={[T.meta, { fontSize: 12 }]}>시세를 불러오지 못했습니다</Text>
+                <Btn label="다시 시도" variant="outline" small onPress={() => setReload((n) => n + 1)} />
+              </View>
+            ) : loading && !chart ? (
+              <View style={{ height: 176, alignItems: 'center', justifyContent: 'center' }}>
+                <ActivityIndicator color={C.textFaint} />
+              </View>
+            ) : chart ? (
+              <PriceChart
+                points={chart.points}
+                color={lineColor}
+                currency={chart.currency}
+                range={range}
+                height={184}
+                formatDate={(t) => axisDate(t, range)}
+                formatPrice={(v) => priceText(v, chart.currency)}
+              />
+            ) : null}
+
+            {chart ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
+                <Text style={{ fontSize: 10.5, color: C.textFaint }}>
+                  {chart.exchangeName || chart.exchange} · {marketTimeText(chart.marketTime)} 기준
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                  <Icon name="trendUp" size={11} color={C.textFaint} />
+                  <Text style={{ fontSize: 10.5, color: C.textFaint }}>{chart.source} · 지연될 수 있음</Text>
+                </View>
+              </View>
+            ) : null}
+
+            <View style={styles.quoteRule} />
+            <View style={{ flexDirection: 'row' }}>
+              <MiniStat label="전일 종가" value={priceText(chart?.prevClose ?? null, chart?.currency)} />
+              <MiniStat label="오늘 고가" value={priceText(chart?.dayHigh ?? null, chart?.currency)} />
+              <MiniStat label="오늘 저가" value={priceText(chart?.dayLow ?? null, chart?.currency)} />
+            </View>
+            {chart?.high52 != null && chart?.low52 != null ? (
+              <>
+                <View style={styles.quoteRule} />
+                <View style={{ flexDirection: 'row' }}>
+                  <MiniStat label="52주 최고" value={priceText(chart.high52, chart.currency)} />
+                  <MiniStat label="52주 최저" value={priceText(chart.low52, chart.currency)} />
+                  <MiniStat
+                    label="거래량"
+                    value={
+                      chart.volume == null
+                        ? '—'
+                        : chart.volume >= 1e6
+                          ? `${(chart.volume / 1e6).toFixed(1)}M`
+                          : rangeText(chart.volume, chart.currency)
+                    }
+                  />
+                </View>
+              </>
+            ) : null}
+          </>
+        )}
       </Card>
 
-      <View style={{ paddingHorizontal: S.screenX }}>
-        <Card style={{ marginTop: 12 }} pad={0}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
-            <Text style={[T.h3, { fontSize: 14 }]}>구루 보유 상위</Text>
-            <Text style={[T.meta, { fontSize: 11 }]}>{s.holderCount}명 · 비중 순</Text>
+      {/* ── 코인: 기관·상장사 보유 + ETF·관련주 ───────────────────────── */}
+      {crypto && sym ? <CryptoPanel symbol={sym} go={go} /> : null}
+
+      {/* ── 13F 보유가 없을 때 ─────────────────────────────────────────── */}
+      {!s && !crypto ? (
+        <Card style={{ marginHorizontal: S.screenX, marginTop: 12 }} pad={16}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+            <Icon name="search" size={15} color={C.amber} strokeWidth={2.2} />
+            <Text style={[T.h3, { fontSize: 14 }]}>13F 보유 없음</Text>
           </View>
-          <View style={[styles.rule, { marginHorizontal: 16 }]} />
-          <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 }}>
-            <Text style={[styles.th, { flex: 1 }]}>구루</Text>
-            <Text style={[styles.th, { width: 58, textAlign: 'right' }]}>비중</Text>
-            <Text style={[styles.th, { width: 78, textAlign: 'right' }]}>분기 변동</Text>
-          </View>
-          {s.holders.map((h, i) => (
-            <View key={h.guruId}>
-              {i > 0 ? <View style={[styles.rule, { marginLeft: 60 }]} /> : null}
-              <Pressable
-                style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
-                onPress={() => go({ name: 'guru', id: h.guruId })}
-                accessibilityLabel={`${h.nameKo} 상세`}
-              >
-                <Avatar name={guruNameEn(h.guruId)} guruId={h.guruId} size={32} />
-                <View style={{ flex: 1, marginLeft: 11, marginRight: 6 }}>
-                  <Text style={[T.body, { fontSize: 13, fontWeight: '600' }]} numberOfLines={1}>
-                    {h.nameKo}
-                  </Text>
-                  <Text style={[T.meta, { marginTop: 2, fontSize: 10.5 }]} numberOfLines={1}>
-                    {h.fundShort}
-                  </Text>
-                </View>
-                <Text style={{ width: 54, textAlign: 'right', fontSize: 13, fontWeight: '600', color: C.text, fontVariant: ['tabular-nums'] }}>
-                  {weightText(h.weight)}
-                </Text>
-                <View style={{ width: 78, alignItems: 'flex-end' }}>
-                  <ChangeBadge change={h.change} delta={h.sharesDelta} />
-                </View>
-              </Pressable>
+          <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.textSub, marginTop: 8 }}>
+            현재 트래킹 중인 13F 구루 {data.gurusWithData}명 중 이 종목을 보고한 구루가 없습니다. 13F는 분기말
+            보유 내역이라, 다음 공시에서 새로 담을 수 있습니다.
+          </Text>
+          <Text style={{ fontSize: 11.5, lineHeight: 17, color: C.textFaint, marginTop: 6 }}>
+            {sym?.includes('.KS') || sym?.includes('.KQ')
+              ? '한국 상장 종목은 13F(미국 기관) 공시 대상이 아니라 대부분 구루 보유가 없습니다.'
+              : '구루가 이번 분기 13F에 보고하지 않은 종목입니다.'}
+          </Text>
+          <Pressable
+            onPress={() => toggleWatch(key)}
+            style={({ pressed }) => [
+              styles.watchBtn,
+              { borderColor: watched ? C.amber : C.borderStrong, backgroundColor: watched ? C.amberBg : 'transparent', opacity: pressed ? 0.75 : 1 },
+            ]}
+            accessibilityLabel="관심 종목 등록"
+          >
+            <Icon name={watched ? 'check' : 'plus'} size={15} color={watched ? C.amber : C.text} strokeWidth={2.3} />
+            <Text style={{ fontSize: 13, fontWeight: '700', color: watched ? C.amber : C.text }}>
+              {watched ? '관심 종목 등록됨' : '관심 종목 등록'}
+            </Text>
+          </Pressable>
+          <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 7 }}>
+            {pro ? '등록하면 ±5% 급등락 알림을 받습니다.' : '관심 종목 ±5% 급등락 알림은 Pro에서 받을 수 있습니다.'}
+          </Text>
+        </Card>
+      ) : null}
+
+      {/* ── 이 종목을 보유한 Form 4 내부자 ────────────────────────────── */}
+      {insiders.length > 0 ? (
+        <View style={{ paddingHorizontal: S.screenX }}>
+          <Card style={{ marginTop: 12 }} pad={0}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
+              <Text style={[T.h3, { fontSize: 14 }]}>내부자 공시 (Form 4)</Text>
+              <Pill label="SEC Form 4" tone="amber" />
             </View>
-          ))}
-        </Card>
-      </View>
+            <View style={[styles.rule, { marginHorizontal: 16 }]} />
+            {insiders.map((g, i) => (
+              <View key={g.id}>
+                {i > 0 ? <View style={[styles.rule, { marginLeft: 60 }]} /> : null}
+                <Pressable
+                  style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+                  onPress={() => go({ name: 'guru', id: g.id })}
+                  accessibilityLabel={`${g.nameKo} 상세`}
+                >
+                  <Avatar name={guruNameEn(g.id)} guruId={g.id} size={32} />
+                  <View style={{ flex: 1, marginLeft: 11 }}>
+                    <Text style={[T.body, { fontSize: 13, fontWeight: '600' }]}>{g.nameKo}</Text>
+                    <Text style={[T.meta, { marginTop: 2, fontSize: 10.5 }]}>
+                      {g.form4?.relationship} · {g.form4?.sharesOwned.toLocaleString('en-US')}주 보유
+                    </Text>
+                  </View>
+                  <Icon name="chevronRight" size={15} color={C.textFaint} />
+                </Pressable>
+              </View>
+            ))}
+          </Card>
+        </View>
+      ) : null}
 
-      <View style={{ paddingHorizontal: S.screenX }}>
-        <Card style={{ marginTop: 12 }} pad={0}>
-          <InfoRow k="구루들이 보고한 금액 합계" v={s.totalValueLabel} />
-          <View style={styles.rule} />
-          <InfoRow k="이번 분기 매수·확대" v={`${bought.length}명`} tone={C.greenBright} />
-          <View style={styles.rule} />
-          <InfoRow k="이번 분기 매도·축소" v={`${sold.length}명`} tone={C.redBright} />
-          <View style={styles.rule} />
-          <InfoRow k="보유 유지" v={`${held.length}명`} />
-        </Card>
-      </View>
+      {/* ── 13F 상세 ─────────────────────────────────────────────────── */}
+      {s ? (
+        <>
+          <Card style={{ marginHorizontal: S.screenX, marginTop: 12 }} pad={16}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={[T.h3, { fontSize: 14 }]}>분기 자금 흐름</Text>
+              <Icon name="trendUp" size={16} color={C.textFaint} />
+            </View>
+            <View style={{ marginTop: 14 }}>
+              <FlowBar sold={soldValue} bought={boughtValue} height={14} />
+            </View>
+            <View style={{ flexDirection: 'row', marginTop: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 19, fontWeight: '700', color: C.redBright, fontVariant: ['tabular-nums'] }}>
+                  {money(soldValue)}
+                </Text>
+                <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>매도·축소 {sold.length}명</Text>
+              </View>
+              <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                <Text style={{ fontSize: 19, fontWeight: '700', color: C.greenBright, fontVariant: ['tabular-nums'] }}>
+                  {money(boughtValue)}
+                </Text>
+                <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>매수·확대 {bought.length}명</Text>
+              </View>
+            </View>
+            <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 10 }}>
+              유지 {held.length}명 · 금액은 이번 분기 13F 보고값입니다.
+            </Text>
+          </Card>
 
+          <View style={{ paddingHorizontal: S.screenX }}>
+            <Card style={{ marginTop: 12 }} pad={0}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
+                <Text style={[T.h3, { fontSize: 14 }]}>구루 보유 상위</Text>
+                <Text style={[T.meta, { fontSize: 11 }]}>{s.holderCount}명 · 비중 순</Text>
+              </View>
+              <View style={[styles.rule, { marginHorizontal: 16 }]} />
+              <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 }}>
+                <Text style={[styles.th, { flex: 1 }]}>구루</Text>
+                <Text style={[styles.th, { width: 58, textAlign: 'right' }]}>비중</Text>
+                <Text style={[styles.th, { width: 78, textAlign: 'right' }]}>분기 변동</Text>
+              </View>
+              {s.holders.map((h, i) => (
+                <View key={h.guruId}>
+                  {i > 0 ? <View style={[styles.rule, { marginLeft: 60 }]} /> : null}
+                  <Pressable
+                    style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+                    onPress={() => go({ name: 'guru', id: h.guruId })}
+                    accessibilityLabel={`${h.nameKo} 상세`}
+                  >
+                    <Avatar name={guruNameEn(h.guruId)} guruId={h.guruId} size={32} />
+                    <View style={{ flex: 1, marginLeft: 11, marginRight: 6 }}>
+                      <Text style={[T.body, { fontSize: 13, fontWeight: '600' }]} numberOfLines={1}>
+                        {h.nameKo}
+                      </Text>
+                      <Text style={[T.meta, { marginTop: 2, fontSize: 10.5 }]} numberOfLines={1}>
+                        {h.fundShort}
+                      </Text>
+                    </View>
+                    <Text style={{ width: 54, textAlign: 'right', fontSize: 13, fontWeight: '600', color: C.text, fontVariant: ['tabular-nums'] }}>
+                      {weightText(h.weight)}
+                    </Text>
+                    <View style={{ width: 78, alignItems: 'flex-end' }}>
+                      <ChangeBadge change={h.change} delta={h.sharesDelta} />
+                    </View>
+                  </Pressable>
+                </View>
+              ))}
+            </Card>
+          </View>
+
+          <View style={{ paddingHorizontal: S.screenX }}>
+            <Card style={{ marginTop: 12 }} pad={0}>
+              <InfoRow k="구루들이 보고한 금액 합계" v={s.totalValueLabel} />
+              <View style={styles.rule} />
+              <InfoRow k="이번 분기 매수·확대" v={`${bought.length}명`} tone={C.greenBright} />
+              <View style={styles.rule} />
+              <InfoRow k="이번 분기 매도·축소" v={`${sold.length}명`} tone={C.redBright} />
+              <View style={styles.rule} />
+              <InfoRow k="보유 유지" v={`${held.length}명`} />
+            </Card>
+          </View>
+        </>
+      ) : null}
+
+      <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.textFaint, paddingHorizontal: S.screenX, paddingTop: 14 }}>
+        시세·차트는 Yahoo Finance에서 받으며 최대 15분 지연될 수 있습니다. 13F는 분기말 스냅샷이라 최대 45일
+        늦고, Form 4는 내부자가 신고한 개인 보유·거래입니다.
+      </Text>
       <Disclaimer />
     </ScrollView>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={{ fontSize: 10, color: C.textFaint }}>{label}</Text>
+      <Text style={{ fontSize: 12.5, fontWeight: '600', color: C.text, marginTop: 3, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
   );
 }
 
@@ -178,13 +502,16 @@ const styles = StyleSheet.create({
   th: { fontSize: 10, letterSpacing: 0.4, fontWeight: '600', color: C.textFaint },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, paddingHorizontal: 16 },
   rule: { height: S.rule, backgroundColor: C.border },
+  quoteRule: { height: S.rule, backgroundColor: C.border, marginTop: 14, marginBottom: 12 },
+  watchBtn: {
+    marginTop: 12,
+    height: 40,
+    borderRadius: S.pill,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    outlineWidth: 0,
+  } as object,
 });
-
-function classLabel(t: string): string {
-  const k = (t ?? '').toUpperCase();
-  if (k.startsWith('COM')) return '보통주';
-  if (k.includes('ADS') || k.includes('ADR')) return 'ADR';
-  if (k.includes('ETF')) return 'ETF';
-  if (k.includes('CL A')) return 'A종 보통주';
-  return t || '보통주';
-}

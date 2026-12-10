@@ -1,7 +1,7 @@
 import type { ImageSourcePropType } from 'react-native';
 
 /**
- * 구루 21명의 실사 얼굴 사진. 256×256 정사각 크롭, 로컬 에셋이라
+ * 구루·내부자 39명의 실사 얼굴 사진. 256×256 정사각 크롭, 로컬 에셋이라
  * 네트워크 없이도 항상 뜬다. 파일이 없는 id는 아바타가 머리글자로 돌아간다.
  */
 const PHOTOS: Record<string, ImageSourcePropType> = {
@@ -26,6 +26,24 @@ const PHOTOS: Record<string, ImageSourcePropType> = {
   halvorsen: require('../../assets/gurus/halvorsen.jpg'),
   lilu: require('../../assets/gurus/lilu.jpg'),
   hohn: require('../../assets/gurus/hohn.jpg'),
+  gates: require('../../assets/gurus/gates.jpg'),
+  son: require('../../assets/gurus/son.jpg'),
+  thiel: require('../../assets/gurus/thiel.jpg'),
+  baron: require('../../assets/gurus/baron.jpg'),
+  nvidia: require('../../assets/gurus/nvidia.jpg'),
+  alphabet: require('../../assets/gurus/alphabet.jpg'),
+  nps: require('../../assets/gurus/nps.jpg'),
+  pif: require('../../assets/gurus/pif.jpg'),
+  nbim: require('../../assets/gurus/nbim.jpg'),
+  ark: require('../../assets/gurus/ark.jpg'),
+  oaktree: require('../../assets/gurus/oaktree.jpg'),
+  musk: require('../../assets/gurus/musk.jpg'),
+  zuckerberg: require('../../assets/gurus/zuckerberg.jpg'),
+  bezos: require('../../assets/gurus/bezos.jpg'),
+  cook: require('../../assets/gurus/cook.jpg'),
+  nadella: require('../../assets/gurus/nadella.jpg'),
+  ellison: require('../../assets/gurus/ellison.jpg'),
+  saylor: require('../../assets/gurus/saylor.jpg'),
 };
 
 export function guruPhoto(guruId?: string | null): ImageSourcePropType | undefined {

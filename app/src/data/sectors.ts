@@ -67,6 +67,9 @@ const MAP: Record<string, string> = {
   COST: 'Consumer Staples',
   // 금융
   AXP: 'Financials',
+  'BRK-B': 'Financials',
+  'BRK.B': 'Financials',
+  'BRK-A': 'Financials',
   BAC: 'Financials',
   JPM: 'Financials',
   V: 'Financials',
@@ -81,7 +84,6 @@ const MAP: Record<string, string> = {
   G6683N103: 'Financials',
   H1467J104: 'Financials',
   BRK: 'Financials',
-  'BRK.B': 'Financials',
   // 헬스케어
   UNH: 'Healthcare',
   DVA: 'Healthcare',
@@ -126,7 +128,6 @@ const MAP: Record<string, string> = {
   COF: 'Financials',
   SCHW: 'Financials',
   UNM: 'Financials',
-  'BRK-B': 'Financials',
   MCD: 'Consumer Discretionary',
   TSCO: 'Consumer Discretionary',
   NKE: 'Consumer Discretionary',
@@ -203,6 +204,7 @@ export function sectorColor(sector: string): string {
 
 /** 화면 표기용 한글 섹터명. */
 export const SECTOR_KO: Record<string, string> = {
+  Crypto: '코인',
   Technology: '기술',
   Semiconductors: '반도체',
   Financials: '금융',

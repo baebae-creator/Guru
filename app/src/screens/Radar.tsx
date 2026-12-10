@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { C, S, T } from '../theme';
 import {
@@ -17,6 +17,7 @@ import { Icon } from '../components/Icon';
 import { compactName, data, flowTotals, guruNameEn, latestLabel, money, weightText } from '../data';
 import { sectorOf } from '../data/sectors';
 import { useStore } from '../store';
+import { loadQuotes, percentText, priceText, type MarketChart } from '../lib/market';
 import type { Route } from '../nav';
 import type { Guru, Holding } from '../types';
 
@@ -56,7 +57,7 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
           구루들은 지금{'\n'}무엇을 사고 있을까?
         </Text>
         <Text style={[T.meta, { marginTop: 8 }]}>
-          {data.gurusWithData}개 펀드 · {data.consensus.length}개 종목 · {data.bulk.length}건 대량지분
+          {data.gurusWithData}개 펀드 · {data.form4Count ?? 0}명 내부자 · {data.consensus.length}개 종목
         </Text>
       </View>
 
@@ -93,6 +94,8 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
         </Card>
       ) : null}
 
+      <CryptoStrip go={go} />
+
       <Card style={{ marginHorizontal: S.screenX, marginTop: 12 }} pad={16}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={[T.micro, { color: C.textSub }]}>QUARTERLY MONEYFLOW</Text>
@@ -119,6 +122,8 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
           상위 {data.gurusWithData}개 펀드가 이번 분기 보고한 금액 기준입니다.
         </Text>
       </Card>
+
+      <Form4Strip go={go} />
 
       <View style={{ paddingHorizontal: S.screenX }}>
         <SectionTitle label="RECENT PURCHASES · 최근 매수" />
@@ -268,6 +273,125 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
       {!pro ? <AdSlot onUpgrade={() => openPro('general')} /> : null}
       <Disclaimer />
     </ScrollView>
+  );
+}
+
+function Form4Strip({ go }: { go: (r: Route) => void }) {
+  const rows = data.gurus
+    .filter((g) => g.kind === 'form4' && g.form4)
+    .sort((a, b) => (b.totalValue ?? 0) - (a.totalValue ?? 0))
+    .slice(0, 4);
+  if (!rows.length) return null;
+  return (
+    <View style={{ paddingHorizontal: S.screenX }}>
+      <SectionTitle label="FORM 4 · 내부자 매매" right="전체" onRight={() => go({ name: 'ranking' })} />
+      <Card pad={0}>
+        {rows.map((g, i) => {
+          const txs = g.form4?.transactions ?? [];
+          const t = txs.find((x) => x.code === 'P' || x.code === 'S') ?? txs[0];
+          return (
+            <View key={g.id}>
+              {i > 0 ? <View style={[styles.rowRule, { marginLeft: 64 }]} /> : null}
+              <Pressable
+                style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+                onPress={() => go({ name: 'guru', id: g.id })}
+                accessibilityLabel={`${g.nameKo} 상세`}
+              >
+                <Avatar name={g.nameEn || g.nameKo} guruId={g.id} size={40} />
+                <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+                  <Text style={[T.h3, { fontSize: 14.5 }]} numberOfLines={1}>
+                    {g.nameKo}
+                  </Text>
+                  <Text style={[T.meta, { marginTop: 2 }]} numberOfLines={1}>
+                    {g.form4?.ticker} · {t ? `${t.label} ${t.shares.toLocaleString('en-US')}주` : '최근 거래 없음'}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: C.text, fontVariant: ['tabular-nums'] }}>
+                    {money(g.totalValue)}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: C.textFaint, marginTop: 2 }}>보유 지분</Text>
+                </View>
+              </Pressable>
+            </View>
+          );
+        })}
+      </Card>
+    </View>
+  );
+}
+
+const CRYPTO = [
+  { sym: 'BTC-USD', ko: '비트코인', short: 'BTC' },
+  { sym: 'ETH-USD', ko: '이더리움', short: 'ETH' },
+  { sym: 'SOL-USD', ko: '솔라나', short: 'SOL' },
+  { sym: 'XRP-USD', ko: '리플', short: 'XRP' },
+  { sym: 'DOGE-USD', ko: '도지코인', short: 'DOGE' },
+];
+
+/** 홈의 주요 코인 가로 스크롤. 시세는 market-data 프록시에서 한 번에 받는다. */
+function CryptoStrip({ go }: { go: (r: Route) => void }) {
+  const [quotes, setQuotes] = useState<Record<string, MarketChart | null>>({});
+  useEffect(() => {
+    let alive = true;
+    loadQuotes(CRYPTO.map((c) => c.sym)).then((q) => {
+      if (alive) setQuotes(q);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return (
+    <View style={{ marginTop: 4 }}>
+      <View style={{ paddingHorizontal: S.screenX }}>
+        <SectionTitle
+          label="CRYPTO · 주요 코인"
+          right="검색"
+          onRight={() => go({ name: 'search' })}
+        />
+      </View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: S.screenX, gap: 9 }}
+      >
+        {CRYPTO.map((c) => {
+          const q = quotes[c.sym];
+          const pct = q?.changePercent ?? null;
+          const tone = pct == null ? C.textSub : pct >= 0 ? C.greenBright : C.redBright;
+          return (
+            <Pressable
+              key={c.sym}
+              onPress={() => go({ name: 'stock', symbol: c.sym, label: c.ko })}
+              style={({ pressed }) => ({
+                width: 136,
+                borderRadius: S.radiusSm,
+                borderWidth: 1,
+                borderColor: C.border,
+                backgroundColor: C.surface,
+                padding: 12,
+                opacity: pressed ? 0.75 : 1,
+              })}
+              accessibilityLabel={`${c.ko} 시세`}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                <TickerBadge ticker={c.short} sector="Crypto" size={26} />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: C.text }} numberOfLines={1}>
+                  {c.ko}
+                </Text>
+              </View>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: C.text, marginTop: 10, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
+                {q?.price != null ? priceText(q.price, q.currency) : '—'}
+              </Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: tone, marginTop: 2, fontVariant: ['tabular-nums'] }}>
+                {q?.price != null ? percentText(pct) : '시세 불러오는 중'}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
   );
 }
 

@@ -11,7 +11,7 @@
 | 홈(레이더) | 구루 랭킹 |
 | --- | --- |
 | ![홈](docs/screens/radar.png) | ![랭킹](docs/screens/ranking.png) |
-| 구루 상세 | 종목 상세 |
+| 구루 상세 | 종목 상세(차트) |
 | ![구루](docs/screens/guru.png) | ![종목](docs/screens/stock.png) |
 | 종목 검색 | 설정·알림 |
 | ![검색](docs/screens/search.png) | ![설정](docs/screens/settings.png) |
@@ -19,6 +19,9 @@
 | ![Pro](docs/screens/pro.png) | ![보유](docs/screens/guru_top.png) |
 | 구루 검색 결과 | |
 | ![구루 검색](docs/screens/search_guru.png) | |
+
+추가 화면: `docs/screens/stock_crypto.png`(코인·기관 보유), `docs/screens/ranking_form4.png`(Form 4 랭킹),
+`docs/screens/guru_form4.png`(내부자 상세)은 `scripts/shoot_new.py`가 만듭니다.
 
 `docs/screens/*.png`는 `scripts/shoot_docs.py`(+ 구루 검색 결과는 `scripts/shoot_search_guru.py`)로
 다시 만들 수 있습니다(웹 번들을 로컬에서 띄우고 Playwright로 캡처, 콘솔 에러 0 확인).
@@ -36,11 +39,65 @@ npx expo export --platform web --output-dir dist   # 웹 번들 검증
 
 EAS 클라우드 빌드는 이번 범위에서 돌리지 않았습니다(Expo 무료 Android 빌드 한도 소진).
 
+## 종목 검색 · 실시간 차트
+
+검색과 시세는 Supabase Edge Function **`market-data`**(`kjoorysxugzmvzivpvef`)를 거칩니다.
+Yahoo Finance 는 모바일에서 User-Agent·CORS·429 로 막히고 **한국어 질의를 거부**하기 때문에 서버가 중간에서 처리합니다.
+
+| 요청 | 하는 일 |
+| --- | --- |
+| `?action=search&q=삼성전자` | 한글 사전(`koSymbols`) → 없으면 Yahoo Search(영문·티커) |
+| `?action=chart&symbol=NVDA&range=1mo&interval=1d` | 기간 차트 + 1일 메타(전일 종가·등락) 병합 |
+| `?action=quotes&symbols=NVDA,MSTR,005930.KS` | 검색 목록·홈 코인 카드용 현재가 |
+| `?action=treasury&coin=bitcoin` | CoinGecko 상장사·기관 보유량 |
+
+- 앱: `app/src/lib/market.ts` — 30초 메모리 캐시, 진행 중 요청 공유, 9초 타임아웃, 프록시 실패 시 Yahoo 직접 호출 폴백.
+- 차트: `app/src/components/Charts.tsx` 의 `PriceChart` — SVG 라인·에어리어, 1D/1W/1M/3M/1Y/5Y, 손가락 터치 시 시점 가격·시각.
+- 등락률은 항상 `현재가 − 전일 종가`로 계산합니다. Yahoo 기간 차트의 `chartPreviousClose` 는 기간 시작 전 종가라 쓰지 않습니다.
+- 검색 한도: **결과를 실제로 열 때만** 무료 1회 차감. 입력·결과 없음·API 실패에는 차감하지 않습니다(2026-12-11 수정).
+- 한글 사전은 `app/src/data/koSymbols.json` 이 원본이고 `python3 scripts/gen_ko_symbols.py` 로 서버 사본을 만듭니다.
+
+배포:
+
+```bash
+npx supabase functions deploy market-data --no-verify-jwt --project-ref kjoorysxugzmvzivpvef
+npx supabase functions deploy check-alerts --no-verify-jwt --project-ref kjoorysxugzmvzivpvef
+```
+
+## 코인 20개
+
+`BTC-USD` `ETH-USD` `SOL-USD` `XRP-USD` `DOGE-USD` `ADA-USD` `AVAX-USD` `LINK-USD` `DOT-USD` `LTC-USD`
+`BCH-USD` `XLM-USD` `TON11419-USD` `SUI20947-USD` `NEAR-USD` `APT21794-USD` `ARB11841-USD` `ATOM-USD` `FIL-USD` `BNB-USD`
+
+- 한글(`비트코인`·`이더리움`·`솔라나`·`리플`…)과 티커 모두 검색되고, 주식과 같은 상세 화면에서 1D~5Y 차트를 봅니다.
+- BTC·ETH 상세: CoinGecko `companies/public_treasury` 의 상장사·기관 보유량(Strategy 853,000 BTC 등)과
+  현물 ETF(IBIT·FBTC·GBTC·ARKB)·관련주(MSTR·COIN·MARA) 시세, 13F 구루 보유 수를 함께 보여 줍니다.
+- 알트코인 18개는 공식 상장사·13F 집계가 없어 **시세·차트만** 제공하며 화면에 그 사실을 적습니다.
+
+## 구루 · 내부자 로스터
+
+| 구분 | 인원 | 데이터 |
+| --- | --- | --- |
+| 13F 기관·거장·국부펀드 | 32명 | SEC EDGAR 13F-HR (분기) |
+| Form 4 창업자·CEO | 8명 | SEC EDGAR Form 4 (내부자 변동, 2영업일) |
+
+- 2026-12-11 추가 13F: 빌 게이츠(게이츠 재단), 손정의(소프트뱅크), 피터 틸(Thiel Macro), 론 바론(바론 캐피털),
+  젠슨 황(NVIDIA 자사 13F), 순다르 피차이(Alphabet 자사 13F), 국민연금(NPS), 사우디 PIF, 노르웨이 NBIM,
+  캐시 우드(ARK), 하워드 막스(Oaktree).
+- Form 4: 일론 머스크(TSLA), 마크 저커버그(META), 제프 베이조스(AMZN), 팀 쿡(AAPL), 사티아 나델라(MSFT),
+  래리 엘리슨(ORCL), 마이클 세일러(MSTR), 젠슨 황(NVDA — NVIDIA 13F에 합쳐 표시).
+- 랭킹은 `전체 / 13F / Form 4` 필터를 제공하고, 13F는 공개 연평균·13F 1년·분기, Form 4는 보유 지분 가치로 줄을 세웁니다.
+- Form 4는 변동 공시라 전체 지분이 아닐 수 있습니다. 화면에 "최근 공시"와 "보유 주식 기준일"을 따로 적고,
+  보상 지급(A)·옵션 행사(M)는 매수로 보지 않습니다.
+- 사진은 39명 전원 256×256 로컬 에셋(`app/assets/gurus/`)이며 출처는 `scripts/photos/sources.json` 에 있습니다.
+
 ## 데이터 파이프라인
 
 ```bash
 python3 scripts/fetch_sec_13f.py          # SEC 13F 수집 → app/src/data/gurus_13f.json
 python3 scripts/fetch_sec_13f.py --no-prices   # 가격 조회 없이 13F만(오프라인 확인용)
+python3 scripts/fetch_sec_form4.py            # Form 4 내부자 공시 → app/src/data/form4_gurus.json
+python3 scripts/gen_ko_symbols.py             # 한글 사전 JSON → Edge Function 사본
 ```
 
 동작 순서:
@@ -192,10 +249,12 @@ app/                 Expo + TypeScript 앱
   src/lib/push.ts    푸시 토큰·권한·Supabase 구독 동기화
   src/components/    공통 UI, 아이콘, 차트, Pro 모달
   src/screens/       레이더·랭킹·구루·검색·종목·설정
-  src/data/          gurus_13f.json + 섹터 분류/조회·포맷 유틸 + guruPhotos.ts(얼굴 사진 매핑)
+  src/data/          gurus_13f.json · form4_gurus.json · koSymbols.json + 섹터/포맷 유틸 + guruPhotos.ts
   assets/gurus/      구루 21명 얼굴 사진 256×256
 scripts/
   fetch_sec_13f.py   SEC EDGAR 13F/13D 수집·파싱
+  fetch_sec_form4.py SEC EDGAR Form 4 내부자 공시 수집·파싱
+  gen_ko_symbols.py  한글 사전 JSON → Edge Function TS 사본
   check_alerts.py    푸시 알림 워커(13F 매수·매도, 13D/G, 관심 종목 ±5%)
   shoot.py           웹 번들 스크린샷(디자인 QA)
   shoot_docs.py      README용 화면 스크린샷(docs/screens)
@@ -204,6 +263,8 @@ scripts/
 supabase/
   migrations/001_push_alerts.sql      기기 구독·중복 발송 방지 테이블과 RPC
   functions/check-alerts/index.ts     같은 워커의 Deno(Edge Function) 구현
+  functions/market-data/index.ts      시세·차트·검색·코인 트레저리 프록시(Yahoo·CoinGecko)
+  functions/market-data/koSymbols.ts  한글 종목·코인 사전(자동 생성)
 deploy/
   check-alerts.workflow.yml           15분 워커 GitHub Actions 템플릿(.github/workflows 로 복사)
 ```

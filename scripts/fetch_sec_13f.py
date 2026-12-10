@@ -101,6 +101,39 @@ GURUS = [
          short="Coatue", cik="0001135730", cagr=None, period=None, basis=None, note=None),
     dict(id="englander", ko="이지 잉글랜더", en="Izzy Englander", fund="Millennium Management",
          short="Millennium", cik="0001273087", cagr=None, period=None, basis=None, note=None),
+    # ── 2026-12-11 추가: 거대 기업가·국부펀드·기업 투자 13F ──────────────────
+    dict(id="gates", ko="빌 게이츠", en="Bill Gates", fund="Bill & Melinda Gates Foundation Trust",
+         short="Gates Foundation", cik="0001166559", cagr=None, period=None, basis=None,
+         note="빌 게이츠 개인 계좌가 아니라 게이츠 재단 트러스트의 13F입니다. 재단 기금의 미국 상장주식 보유분만 나옵니다."),
+    dict(id="son", ko="손정의", en="Masayoshi Son", fund="SoftBank Group",
+         short="SoftBank", cik="0001065521", cagr=None, period=None, basis=None,
+         note="손정의 개인이 아니라 소프트뱅크 그룹 법인의 13F입니다. 비전펀드의 비상장·해외 투자는 대부분 빠집니다."),
+    dict(id="thiel", ko="피터 틸", en="Peter Thiel", fund="Thiel Macro",
+         short="Thiel Macro", cik="0001562087", cagr=None, period=None, basis=None, note=None),
+    dict(id="baron", ko="론 바론", en="Ron Baron", fund="Baron Capital (BAMCO)",
+         short="Baron", cik="0001017918", cagr=None, period=None, basis=None,
+         note="론 바론이 이끄는 바론 캐피털의 13F입니다. 테슬라를 장기 보유한 것으로 유명합니다."),
+    dict(id="nvidia", ko="젠슨 황", en="Jensen Huang", fund="NVIDIA Corp (자사 13F)",
+         short="NVIDIA", cik="0001045810", cagr=None, period=None, basis=None,
+         note="젠슨 황이 이끄는 NVIDIA 법인의 투자 포트폴리오 13F입니다. 개인 계좌가 아닙니다."),
+    dict(id="alphabet", ko="순다르 피차이", en="Sundar Pichai", fund="Alphabet (자사 13F)",
+         short="Alphabet", cik="0001652044", cagr=None, period=None, basis=None,
+         note="알파벳 법인의 투자 포트폴리오 13F입니다. 구글 모회사의 상장주식 보유분만 나옵니다."),
+    dict(id="nps", ko="국민연금", en="National Pension Service", fund="National Pension Service",
+         short="NPS", cik="0001608046", cagr=None, period=None, basis=None,
+         note="국민연금공단이 미국 SEC에 제출하는 13F입니다. 국내 주식·채권 보유는 포함되지 않습니다."),
+    dict(id="pif", ko="사우디 국부펀드", en="Public Investment Fund", fund="Public Investment Fund (PIF)",
+         short="PIF", cik="0001767640", cagr=None, period=None, basis=None,
+         note="사우디 국부펀드(PIF)의 미국 상장주식 13F입니다."),
+    dict(id="nbim", ko="노르웨이 국부펀드", en="Norges Bank Investment Mgmt", fund="Norges Bank (NBIM)",
+         short="NBIM", cik="0001374170", cagr=None, period=None, basis=None,
+         note="노르웨이 국부펀드(NBIM)를 운용하는 노르웨이은행의 13F입니다. 세계 최대 국부펀드입니다."),
+    dict(id="ark", ko="캐시 우드", en="Cathie Wood", fund="ARK Investment Management",
+         short="ARK", cik="0001697748", cagr=None, period=None, basis=None,
+         note="캐시 우드가 이끄는 ARK 인베스트의 13F입니다. ETF 운용사라 보유 종목이 많습니다."),
+    dict(id="oaktree", ko="하워드 막스", en="Howard Marks", fund="Oaktree Capital Management",
+         short="Oaktree", cik="0000949509", cagr=None, period=None, basis=None,
+         note="하워드 막스가 공동 창업한 오크트리의 13F입니다. 최근 분기가 13F-NT로 접수되면 직전 13F-HR을 보여 줍니다."),
 ]
 
 
@@ -204,7 +237,7 @@ def holdings_for(filing: dict) -> list[dict]:
                 if t in ("nameOfIssuer", "titleOfClass", "cusip", "value",
                          "sshPrnamt", "sshPrnamtType", "putCall", "investmentDiscretion"):
                     rec[t] = (child.text or "").strip()
-            if rec.get("cusip"):
+            if rec.get("cusip") and rec["cusip"].strip("0") != "":
                 try:
                     rec["value"] = int(float(rec.get("value", "0") or 0))
                 except ValueError:
@@ -213,7 +246,9 @@ def holdings_for(filing: dict) -> list[dict]:
                     rec["sshPrnamt"] = int(float(rec.get("sshPrnamt", "0") or 0))
                 except ValueError:
                     rec["sshPrnamt"] = 0
-                rows.append(rec)
+                # 13F-NT 대용으로 내는 'NA/000000000/0' 자리표시 행은 버린다.
+                if rec["value"] > 0 or rec["sshPrnamt"] > 0:
+                    rows.append(rec)
         if rows:
             break
     _INFO_XML_CACHE[key] = rows
@@ -278,7 +313,7 @@ def build_guru(g: dict) -> dict:
             rows = holdings_for(f2)
         except RuntimeError:
             continue
-        if not rows:
+        if not rows or sum(r["value"] for r in rows) <= 0:
             continue
         used.append((f, rows))
         if cur is None:
@@ -298,8 +333,8 @@ def build_guru(g: dict) -> dict:
         out["no13f"] = True
         out["dataNote"] = "13F 보유 금액이 0으로 보고되었습니다."
         return out
-    # 2023년 이전 공시는 천 달러 단위. 총액이 비정상적으로 작으면 보정.
-    if total < 5e8 and len(agg) > 3:
+    # 2023년 이전 공시는 천 달러 단위. 그때만 총액이 작으면 1000배 보정한다.
+    if f["filingDate"] < "2023-01-01" and total < 5e8 and len(agg) > 3:
         for a in agg.values():
             a["value"] *= 1000
             a["shares"] *= 1000 if a["shareType"] == "SH" else 1

@@ -228,7 +228,12 @@ export function TickerBadge({
   size?: number;
 }) {
   const color = sectorColor(sector ?? 'Other');
-  const text = (ticker ?? '—').replace(/[^A-Z0-9.]/gi, '').slice(0, 4) || '—';
+  const text =
+    (ticker ?? '—')
+      .replace(/-USD$/i, '')
+      .replace(/\.(KS|KQ|US)$/i, '')
+      .replace(/[^A-Z0-9.]/gi, '')
+      .slice(0, 4) || '—';
   return (
     <View
       style={{

@@ -1,0 +1,171 @@
+import type { Dataset, Guru, Stock } from '../types';
+import raw from './gurus_13f.json';
+
+export const data = raw as unknown as Dataset;
+
+/** SEC 원문은 28자에서 잘리고 대문자·중복 공백이 많아 화면용 이름으로 다듬는다. */
+const NAME_MAP: Record<string, string> = {
+  'APPLE INC': 'Apple',
+  'ALPHABET INC': 'Alphabet',
+  'AMAZON COM INC': 'Amazon',
+  'AMERICAN EXPRESS CO': 'American Express',
+  'MICRON TECHNOLOGY INC': 'Micron Technology',
+  'META PLATFORMS INC': 'Meta Platforms',
+  'COCA COLA CO': 'Coca-Cola',
+  'NVIDIA CORPORATION': 'Nvidia',
+  'MICROSOFT CORP': 'Microsoft',
+  'ADVANCED MICRO DEVICES INC': 'Advanced Micro Devices',
+  'SANDISK CORP': 'SanDisk',
+  'TESLA INC': 'Tesla',
+  'MOODYS CORP': "Moody's",
+  'CHEVRON CORPORATION': 'Chevron',
+  'VISA INC': 'Visa',
+  'GE AEROSPACE': 'GE Aerospace',
+  'OCCIDENTAL PETE CORP': 'Occidental Petroleum',
+  'TAIWAN SEMICONDUCTOR MANUFAC': 'Taiwan Semiconductor',
+  'CHUBB LIMITED': 'Chubb',
+  'KRAFT HEINZ CO': 'Kraft Heinz',
+  'SPDR GOLD TR': 'SPDR Gold Trust',
+  'S&P GLOBAL INC': 'S&P Global',
+  'DELTA AIR LINES INC': 'Delta Air Lines',
+  'INTEL CORP': 'Intel',
+  'DAVITA INC': 'DaVita',
+  'LAM RESEARCH CORP': 'Lam Research',
+  'VANECK ETF TRUST': 'Van Eck ETF',
+  'SPACE EXPLORATION TECHN CORP': 'SpaceX',
+  'BROADCOM INC': 'Broadcom',
+  'APPLIED MATLS INC': 'Applied Materials',
+  'BANK OF AMER CORP': 'Bank of America',
+  'ISHARES TR': 'iShares',
+  'INVESCO QQQ TR': 'Invesco QQQ',
+  'Invesco Qqq Trust Series 1 - US ETP': 'Invesco QQQ',
+  'Ishares Russell 2000 Etf - US ETP': 'iShares Russell 2000',
+  'STATE STR SPDR S&P 500 ETF T': 'SPDR S&P 500 ETF',
+  'SEAGATE TECHNOLOGY HLDNGS PL': 'Seagate Technology',
+  'CANADIAN PACIFIC KANSAS CITY': 'Canadian Pacific Kansas City',
+  'CREDO TECHNOLOGY GROUP HOLDI': 'Credo Technology',
+  'INTERCONTINENTAL EXCHANGE IN': 'Intercontinental Exchange',
+  'INTERACTIVE BROKERS GROUP IN': 'Interactive Brokers',
+  'LIVE NATION ENTERTAINMENT IN': 'Live Nation',
+  'JEFFERIES FINANCIAL GROUP IN': 'Jefferies Financial',
+  'BERKSHIRE HATHAWAY INC DEL': 'Berkshire Hathaway',
+  'CHARLES SCHWAB CORP (THE)': 'Charles Schwab',
+  'UNITEDHEALTH GROUP INC': 'UnitedHealth Group',
+  'AUTOZONE INC': 'AutoZone',
+  'MERCADOLIBRE INC': 'MercadoLibre',
+  'UNITEDHEALTH GROUP': 'UnitedHealth Group',
+};
+
+const SUFFIX = /\s+(INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|PLC|NV|SA|AG|TR|TRUST|HLDNGS|HOLDINGS|GROUP)$/;
+
+/** 종목 이름을 화면에 쓰기 좋게 다듬는다(공시 원문 이름은 대문자 축약이 많다). */
+export function issuerName(input: string): string {
+  const collapsed = input.replace(/\s+/g, ' ').trim();
+  const mapped = NAME_MAP[collapsed];
+  if (mapped) return mapped;
+  let t = collapsed.replace(/\s+-\s+US(E[TP])?$/i, '');
+  t = t.replace(SUFFIX, '');
+  if (t.length < 3) t = collapsed;
+  return t
+    .split(' ')
+    .map((w) => (w.length > 2 && w === w.toUpperCase() ? w.charAt(0) + w.slice(1).toLowerCase() : w))
+    .join(' ')
+    .replace(/[.,]$/, '');
+}
+
+export const compactName = (s: string) => issuerName(s);
+
+export function num(v: number | null | undefined): string {
+  if (v == null) return '—';
+  return v.toLocaleString('en-US');
+}
+
+
+export function money(v: number | null | undefined): string {
+  if (v == null) return '—';
+  if (v >= 1e9) return `$${(v / 1e9).toFixed(1)}B`;
+  if (v >= 1e6) return `$${(v / 1e6).toFixed(0)}M`;
+  if (v >= 1e3) return `$${(v / 1e3).toFixed(0)}K`;
+  return `$${v.toFixed(0)}`;
+}
+
+export function pctText(v: number | null | undefined, digits = 1): string {
+  if (v == null) return '—';
+  const s = v.toFixed(digits).replace(/\.0$/, '');
+  return `${v > 0 ? '+' : ''}${s}%`;
+}
+
+/** 주식 수 변동률. 3배가 넘으면 배수로 보여 준다(+5,451% 같은 표기를 피한다). */
+export function deltaText(delta: number | null | undefined): string {
+  if (delta == null || Math.abs(delta) < 0.005) return '';
+  if (delta >= 3) return ` ×${(delta + 1).toFixed(0)}`;
+  const pct = delta * 100;
+  return ` ${pct > 0 ? '+' : ''}${pct.toFixed(0)}%`;
+}
+
+export function weightText(w: number): string {
+  const p = w * 100;
+  if (p >= 10) return `${p.toFixed(1)}%`;
+  if (p >= 1) return `${p.toFixed(1)}%`;
+  return `${p.toFixed(2)}%`;
+}
+
+export const guruById = (id: string): Guru | undefined => data.gurus.find((g) => g.id === id);
+
+export const rankedGurus = (): Guru[] => [...data.gurus].sort((a, b) => a.rank - b.rank);
+
+/** 보유 구루가 많은 종목. 같은 회사의 복수 상장(예: GOOGL·GOOG)은 하나로 묶는다. */
+export function topByHolders(n = 5): Stock[] {
+  const seen = new Set<string>();
+  const out: Stock[] = [];
+  const sorted = [...data.stocks].sort(
+    (a, b) => b.holderCount - a.holderCount || b.totalValue - a.totalValue,
+  );
+  for (const s of sorted) {
+    const key = issuerName(s.issuer).toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+export function searchStocks(q: string, limit = 20): Stock[] {
+  const s = q.trim().toLowerCase();
+  if (!s) return [];
+  const scored: { s: Stock; score: number }[] = [];
+  for (const st of data.stocks) {
+    const tick = (st.ticker ?? '').toLowerCase();
+    const name = st.issuer.toLowerCase();
+    let score = -1;
+    if (tick === s) score = 100;
+    else if (tick.startsWith(s)) score = 80;
+    else if (name.startsWith(s)) score = 70;
+    else if (name.includes(s)) score = 50;
+    else if ((st.ticker ?? '').toLowerCase().includes(s)) score = 30;
+    if (score > 0) scored.push({ s: st, score });
+  }
+  scored.sort((a, b) => b.score - a.score || b.s.totalValue - a.s.totalValue);
+  return scored.slice(0, limit).map((x) => x.s);
+}
+
+export const stockByCusip = (cusip: string): Stock | undefined => {
+  const s = data.stocks.find((x) => x.cusip === cusip);
+  if (!s) return undefined;
+  // 화면은 비중 순으로 보여 준다.
+  return { ...s, holders: [...s.holders].sort((a, b) => b.weight - a.weight) };
+};
+
+export function latestLabel(): string {
+  const d = data.latestReportDate;
+  const [y, m] = d.split('-');
+  const q = Math.floor((Number(m) - 1) / 3) + 1;
+  return `${y}년 ${q}분기 13F`;
+}
+
+export function reportLabel(d: string | null | undefined): string {
+  if (!d) return '—';
+  const [y, m] = d.split('-');
+  return `${y}.${m}`;
+}

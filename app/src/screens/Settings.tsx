@@ -1,0 +1,214 @@
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { C, S, T } from '../theme';
+import { Btn, Disclaimer, Rule, SectionHead } from '../components/UI';
+import { data, latestLabel } from '../data';
+import { OFFERS } from '../lib/pro';
+import { useStore } from '../store';
+import type { Route } from '../nav';
+
+export function SettingsScreen({ go }: { go: (r: Route) => void }) {
+  const { pro, setPro, notif, setNotif, openPro, follows, watch, resetAll } = useStore();
+
+  const alarm = (k: 'newFiling' | 'consensus' | 'watchStock') => {
+    if (!pro && k !== 'newFiling') {
+      openPro('alerts');
+      return;
+    }
+    setNotif(k, !notif[k]);
+  };
+
+  return (
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
+      <View style={{ paddingHorizontal: S.screenX, paddingTop: 18 }}>
+        <Text style={T.micro}>기기 저장 · 계정 없이 시작</Text>
+        <Text style={[T.display, { marginTop: 10 }]}>알림 · 설정</Text>
+      </View>
+
+      <View style={{ paddingHorizontal: S.screenX }}>
+        <SectionHead label="알림" />
+        <Rule />
+        <SettingRow
+          title="팔로우한 구루 새 공시"
+          body="새 13F가 접수되면 알려 드립니다"
+          on={notif.newFiling}
+          onPress={() => alarm('newFiling')}
+        />
+        <Rule />
+        <SettingRow
+          title="여러 구루가 같은 종목 매수"
+          body="3명 이상이 같은 분기에 샀을 때"
+          on={notif.consensus}
+          onPress={() => alarm('consensus')}
+          pro={!pro}
+        />
+        <Rule />
+        <SettingRow
+          title="관심 종목 구루 변동"
+          body="관심 종목을 구루가 사거나 팔 때"
+          on={notif.watchStock}
+          onPress={() => alarm('watchStock')}
+          pro={!pro}
+        />
+        <Rule />
+      </View>
+
+      <View style={{ paddingHorizontal: S.screenX }}>
+        <SectionHead label="구독" />
+        <Rule />
+        <View style={{ paddingVertical: 16 }}>
+          <Text style={[T.h2]}>{pro ? 'Pro 사용 중' : '무료 버전'}</Text>
+          <Text style={[T.bodySm, { marginTop: 6 }]}>
+            {pro
+              ? '무제한 팔로우, 무제한 검색, 레이더 전체, 변동 알림, 광고 제거가 켜져 있습니다.'
+              : `팔로우 ${follows.length}/1명 · 오늘 검색 사용 후 하루 2회 제한`}
+          </Text>
+          {OFFERS.map((o) => (
+            <Pressable
+              key={o.plan}
+              onPress={() => (pro ? undefined : openPro('general'))}
+              style={styles.planRow}
+            >
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={[T.body, { fontSize: 13.5, fontWeight: '600' }]}>
+                  {o.plan === 'monthly' ? '월 구독' : '연 구독'}
+                </Text>
+                <Text style={[T.meta, { marginTop: 3 }]}>{o.perks.slice(0, 3).join(' · ')}</Text>
+              </View>
+              <Text style={[T.numSm, { fontSize: 15 }]}>{o.label}</Text>
+            </Pressable>
+          ))}
+          {pro ? (
+            <Btn label="이 기기에서 Pro 해제 (테스트)" variant="outline" onPress={() => setPro(false)} small />
+          ) : (
+            <Btn label="Pro 구독하기" variant="solid" onPress={() => openPro('general')} />
+          )}
+        </View>
+        <Rule />
+      </View>
+
+      <View style={{ paddingHorizontal: S.screenX }}>
+        <SectionHead label="데이터" />
+        <Rule />
+        <InfoRow k="기준 분기" v={latestLabel()} />
+        <Rule />
+        <InfoRow k="13F 수집 펀드" v={`${data.gurusWithData}개`} />
+        <Rule />
+        <InfoRow k="13D·13G 공시" v={`${data.bulk.length}건`} />
+        <Rule />
+        <InfoRow k="원본" v="SEC EDGAR" onPress={() => go({ name: 'ranking' })} />
+        <Rule />
+        <InfoRow k="생성" v={data.generatedAt.slice(0, 16).replace('T', ' ')} />
+        <Rule />
+        {__DEV__ ? (
+          <>
+            {data.warnings.slice(0, 3).map((w, i) => (
+              <Text key={i} style={[T.meta, { paddingVertical: 6, color: C.down }]} numberOfLines={2}>
+                {w}
+              </Text>
+            ))}
+          </>
+        ) : null}
+      </View>
+
+      <View style={{ paddingHorizontal: S.screenX }}>
+        <SectionHead label="계정" />
+        <Rule />
+        <Pressable onPress={() => resetAll()} style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={[T.body, { fontSize: 13.5 }]}>이 기기 설정 초기화</Text>
+            <Text style={[T.meta, { marginTop: 2 }]}>팔로우·관심 종목·검색 기록을 지웁니다</Text>
+          </View>
+        </Pressable>
+        <Rule />
+      </View>
+
+      <View style={{ paddingHorizontal: S.screenX }}>
+        <SectionHead label="면책 고지" />
+        <Text style={{ fontSize: 11.5, lineHeight: 18, color: C.inkMute }}>
+          구루팔로우는 미국 증권거래위원회(SEC) EDGAR에 공시된 13F-HR·13D·13G 원문을 가공해 보여 주는 정보
+          서비스입니다. 13F는 분기 종료 후 최대 45일 늦게 공시되며, 공매도·해외 직접투자·비상장 자산은
+          포함되지 않습니다. 13F 계산 수익률은 공시된 보유 종목의 가격 변동을 금액 비중으로 가중한 추정치로,
+          펀드가 실제로 낸 수익률과 다릅니다. 이 앱은 종목 추천이나 투자 자문이 아니며, 어떤 투자 결정의
+          책임도 지지 않습니다.
+        </Text>
+        <Text style={[T.meta, { marginTop: 10 }]}>
+          데이터 출처: SEC EDGAR (data.sec.gov) · 가격: Yahoo Finance 조정 종가
+        </Text>
+      </View>
+
+      <Disclaimer />
+    </ScrollView>
+  );
+}
+
+function SettingRow({
+  title,
+  body,
+  on,
+  onPress,
+  pro,
+}: {
+  title: string;
+  body: string;
+  on: boolean;
+  onPress: () => void;
+  pro?: boolean;
+}) {
+  return (
+    <Pressable onPress={onPress} style={styles.row}>
+      <View style={{ flex: 1, paddingRight: 14 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text style={[T.body, { fontSize: 13.5 }]}>{title}</Text>
+          {pro ? <Text style={{ fontSize: 9, letterSpacing: 0.6, color: C.gold }}>PRO</Text> : null}
+        </View>
+        <Text style={[T.meta, { marginTop: 3 }]}>{body}</Text>
+      </View>
+      <View
+        style={[
+          styles.track,
+          { borderColor: on ? C.navy : C.ruleStrong },
+          on && { backgroundColor: C.navy },
+        ]}
+      >
+        <View
+          style={[
+            styles.knob,
+            { backgroundColor: on ? C.paper : C.inkFaint },
+            on ? { alignSelf: 'flex-end' } : { alignSelf: 'flex-start' },
+          ]}
+        />
+      </View>
+    </Pressable>
+  );
+}
+
+function InfoRow({ k, v, onPress }: { k: string; v: string; onPress?: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.row}>
+      <Text style={[T.bodySm, { flex: 1 }]}>{k}</Text>
+      <Text style={[T.meta, { color: C.ink }]}>{v}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
+  planRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderTopWidth: 1,
+    borderTopColor: C.rule,
+    paddingVertical: 12,
+    marginTop: 12,
+  },
+  track: {
+    width: 40,
+    height: 22,
+    borderWidth: 1,
+    justifyContent: 'center',
+    padding: 2,
+  },
+  knob: { width: 14, height: 14 },
+});

@@ -31,7 +31,7 @@ export function RankingScreen({ go }: { go: (r: Route) => void }) {
         <Text style={[T.bodySm, { marginTop: 6 }]}>
           {mode === 'cagr'
             ? '역사상 공개된 연평균 수익률 순입니다. 기간이 달라 같은 잣대는 아닙니다.'
-            : '13F에 공시된 보유 종목을 금액 비중으로 가중해 계산한 최근 1년 가격 수익률입니다.'}
+            : '13F에 공시된 상위 보유 종목을 금액 비중으로 가중한 최근 1년 가격 수익률입니다. 표본은 펀드 포트폴리오에서 가격을 확인한 비중입니다.'}
         </Text>
         <View style={{ marginTop: 14 }}>
           <TopTabs
@@ -56,9 +56,11 @@ export function RankingScreen({ go }: { go: (r: Route) => void }) {
               : g.no13f
                 ? '13F 공시 없음'
                 : '13F 계산 불가'
-            : g.cagr != null
-              ? `공개 연평균 ${g.cagr}%`
-              : '공개 수익률 미공개';
+            : r?.oneYear == null
+              ? g.no13f
+                ? '13F 공시 없음'
+                : '13F 계산 불가'
+              : `공개 ${g.cagr != null ? `${g.cagr}%` : '미공개'} · 표본 ${(r.coverageOneYear * 100).toFixed(0)}%`;
         const isFollow = follows.includes(g.id);
         return (
           <View key={g.id}>
@@ -70,9 +72,15 @@ export function RankingScreen({ go }: { go: (r: Route) => void }) {
               </View>
               <Monogram name={g.nameKo} size={42} tone={i === 0 ? 'ink' : 'paper'} />
               <View style={{ flex: 1, marginLeft: 13 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
                   <Text style={[T.h3, { fontSize: 15 }]} numberOfLines={1}>
                     {g.nameKo}
+                  </Text>
+                  <Text
+                    style={{ fontSize: 10.5, color: C.inkFaint, flexShrink: 1 }}
+                    numberOfLines={1}
+                  >
+                    {g.fundShort}
                   </Text>
                   {isFollow ? (
                     <View style={styles.followTag}>
@@ -81,7 +89,7 @@ export function RankingScreen({ go }: { go: (r: Route) => void }) {
                   ) : null}
                 </View>
                 <Text style={[T.meta, { marginTop: 3 }]} numberOfLines={1}>
-                  {g.fundShort} · {mode === 'cagr' ? g.cagrPeriod ?? '기간 미상' : sub}
+                  {mode === 'cagr' ? `${g.cagrPeriod ?? '기간 미상'} · ${sub}` : sub}
                 </Text>
               </View>
               <View style={{ alignItems: 'flex-end', minWidth: 68 }}>

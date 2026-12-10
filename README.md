@@ -13,8 +13,11 @@
 | ![레이더](docs/screens/radar.png) | ![랭킹](docs/screens/ranking.png) |
 | 구루 상세 | 종목 상세 |
 | ![구루](docs/screens/guru.png) | ![종목](docs/screens/stock.png) |
+| 종목 검색 | Pro 안내 |
+| ![검색](docs/screens/search.png) | ![Pro](docs/screens/pro.png) |
 
-설계(QA)용 스크린샷은 `shots/`에 있고, `scripts/shoot.py`로 다시 만들 수 있습니다.
+설계(QA)용 스크린샷은 `shots/`에 있고, `scripts/shoot.py`로 다시 만들 수 있습니다
+(웹 번들을 로컬에서 띄우고 Playwright로 화면을 캡처합니다).
 
 ## 빠르게 실행
 

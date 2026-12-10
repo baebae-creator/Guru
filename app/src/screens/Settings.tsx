@@ -5,19 +5,25 @@ import { Btn, Card, Disclaimer, IconButton, Pill, SectionTitle } from '../compon
 import { Icon } from '../components/Icon';
 import { data, latestLabel } from '../data';
 import { OFFERS } from '../lib/pro';
-import { useStore } from '../store';
+import { YEARLY_SAVE_PCT, useStore, type NotifKey } from '../store';
 import type { Route } from '../nav';
 
 export function SettingsScreen({ go }: { go: (r: Route) => void }) {
-  const { pro, setPro, notif, setNotif, openPro, follows, resetAll } = useStore();
+  const { pro, setPro, notif, setNotif, openPro, follows, resetAll, pushLabel, pushState, enablePush } = useStore();
 
-  const alarm = (k: 'newFiling' | 'consensus' | 'watchStock') => {
-    if (!pro && k !== 'newFiling') {
+  // 무료 버전은 '구루 신규 매수' 알림만 받는다. 나머지 셋은 Pro 안내로 이동.
+  const FREE_ALERT: NotifKey = 'guruBuy';
+  const alarm = (k: NotifKey) => {
+    if (!pro && k !== FREE_ALERT) {
       openPro('alerts');
       return;
     }
-    setNotif(k, !notif[k]);
+    const next = !notif[k];
+    setNotif(k, next);
+    // 켜는 순간에만 권한 팝업을 띄운다(사용자 손짓이 있을 때).
+    if (next) void enablePush();
   };
+  const rowOn = (k: NotifKey) => (pro || k === FREE_ALERT) && notif[k];
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
@@ -41,7 +47,7 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
           <Text style={[T.h2, { marginTop: 10 }]}>{pro ? '모든 기능이 열려 있습니다' : '구루의 매매를 놓치지 않게'}</Text>
           <Text style={[T.meta, { marginTop: 6, lineHeight: 18 }]}>
             {pro
-              ? '무제한 팔로우 · 무제한 검색 · 레이더 전체 · 변동 알림 · 광고 제거'
+              ? '무제한 팔로우 · 무제한 검색 · 레이더 전체 · 매수·매도·급등락 푸시 · 광고 제거'
               : `팔로우 ${follows.length}/1명 · 검색 하루 2회 · 레이더 상위 종목만`}
           </Text>
           <View style={{ marginTop: 14 }}>
@@ -58,27 +64,49 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
         <SectionTitle label="알림" />
         <Card pad={0}>
           <SettingRow
-            title="팔로우한 구루 새 공시"
-            body="새 13F가 접수되면 알려 드립니다"
-            on={notif.newFiling}
-            onPress={() => alarm('newFiling')}
+            title="구루 신규 매수·비중 확대"
+            body="팔로우한 구루가 새 종목을 사거나 더 살 때 바로"
+            on={rowOn('guruBuy')}
+            onPress={() => alarm('guruBuy')}
           />
           <View style={styles.rule} />
           <SettingRow
-            title="여러 구루가 같은 종목 매수"
-            body="3명 이상이 같은 분기에 샀을 때"
-            on={notif.consensus}
-            onPress={() => alarm('consensus')}
+            title="구루 비중 축소·전량 매도"
+            body="구루가 줄이거나 다 팔아버릴 때도 바로"
+            on={rowOn('guruSell')}
+            onPress={() => alarm('guruSell')}
             locked={!pro}
           />
           <View style={styles.rule} />
           <SettingRow
-            title="관심 종목 구루 변동"
-            body="관심 종목을 구루가 사거나 팔 때"
-            on={notif.watchStock}
-            onPress={() => alarm('watchStock')}
+            title="관심 종목 ±5% 급등락"
+            body="관심 종목이 하루 5% 넘게 오르거나 내리면"
+            on={rowOn('priceMove')}
+            onPress={() => alarm('priceMove')}
             locked={!pro}
           />
+          <View style={styles.rule} />
+          <SettingRow
+            title="13D·13G 대량지분 공시"
+            body="5% 이상 지분을 새로 신고하면"
+            on={rowOn('bulkFiling')}
+            onPress={() => alarm('bulkFiling')}
+            locked={!pro}
+          />
+          <View style={styles.rule} />
+          <Pressable
+            onPress={() => void enablePush()}
+            style={({ pressed }) => [styles.row, { opacity: pressed ? 0.8 : 1 }]}
+            accessibilityLabel="푸시 알림 상태"
+          >
+            <View style={{ flex: 1, paddingRight: 14 }}>
+              <Text style={[T.micro, { color: C.amber, letterSpacing: 0.6 }]}>푸시 알림 상태</Text>
+              <Text style={[T.meta, { marginTop: 4, fontSize: 11.5, color: pushState?.kind === 'synced' ? C.greenBright : C.textSub }]}>
+                {pushLabel}
+              </Text>
+            </View>
+            <Text style={{ fontSize: 12, fontWeight: '600', color: C.textSub }}>다시 연결</Text>
+          </Pressable>
         </Card>
       </View>
 
@@ -97,7 +125,7 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
                     <Text style={[T.body, { fontSize: 13.5, fontWeight: '600' }]}>
                       {o.plan === 'monthly' ? '월 구독' : '연 구독'}
                     </Text>
-                    {o.plan === 'yearly' ? <Pill label="24% 절약" tone="green" /> : null}
+                    {o.plan === 'yearly' ? <Pill label={`${YEARLY_SAVE_PCT}% 할인`} tone="green" /> : null}
                   </View>
                   <Text style={[T.meta, { marginTop: 3, fontSize: 11.5 }]}>{o.perks.slice(0, 2).join(' · ')}</Text>
                 </View>

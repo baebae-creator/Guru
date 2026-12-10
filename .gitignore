@@ -9,3 +9,6 @@ app/shots/
 run_*.sh
 _ranking_ref.html
 *.log
+dist-android/
+__pycache__/
+*.pyc

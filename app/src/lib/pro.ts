@@ -10,11 +10,11 @@
  *     - Purchases.getOfferings() → offering.availablePackages 에서
  *       PLANS.monthly.id / PLANS.yearly.id 에 해당하는 패키지를 골라 purchasePackage().
  *  2) 스토어 콘솔에 상품 등록: 구독 그룹 'gurufollow_pro' 아래
- *     gf.pro.monthly (월 4,900원) / gf.pro.yearly (연 39,000원).
+ *     gf.pro.monthly (월 2,900원) / gf.pro.yearly (연 24,000원).
  *
  * 화면은 이 모듈의 결과(성공/취소/실패)만 보고 동작하므로 UI는 그대로 쓸 수 있다.
  */
-import { PLANS } from '../store';
+import { PLANS, YEARLY_PER_MONTH } from '../store';
 
 export type PurchaseResult = 'purchased' | 'cancelled' | 'failed';
 export type PlanId = keyof typeof PLANS;
@@ -33,14 +33,14 @@ export const OFFERS: Offer[] = [
     productId: PLANS.monthly.id,
     price: PLANS.monthly.price,
     label: PLANS.monthly.label,
-    perks: ['무제한 팔로우', '종목 검색 무제한', '동시 매수 레이더 전체', '13F 변동 알림', '광고 제거'],
+    perks: ['무제한 팔로우', '종목 검색 무제한', '동시 매수 레이더 전체', '구루 매수·매도·급등락 푸시', '광고 제거'],
   },
   {
     plan: 'yearly',
     productId: PLANS.yearly.id,
     price: PLANS.yearly.price,
     label: PLANS.yearly.label,
-    perks: ['월 3,250원꼴', '연간 24% 절약', '모든 Pro 기능'],
+    perks: [`월 ${YEARLY_PER_MONTH.toLocaleString('en-US')}원꼴`, '모든 Pro 기능'],
   },
 ];
 

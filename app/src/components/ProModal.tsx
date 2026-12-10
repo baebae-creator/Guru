@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { C, S, T } from '../theme';
 import { OFFERS, purchasePro, type PlanId } from '../lib/pro';
-import { useStore } from '../store';
+import { PLANS, YEARLY_SAVE_PCT, useStore } from '../store';
 import { Btn, Pill } from './UI';
 import { Icon } from './Icon';
 
@@ -23,14 +23,14 @@ const HEADLINE: Record<string, { kicker: string; title: string; body: string }> 
     body: '무료 버전은 상위 구루 동시 매수 상위 종목만 보여 드립니다.',
   },
   alerts: {
-    kicker: '13F 변동 알림',
+    kicker: '13F 변동 · 급등락 알림',
     title: '알림은 Pro 기능입니다',
-    body: '팔로우한 구루의 새 13F, 관심 종목의 구루 매매를 알려 드립니다.',
+    body: '구루가 사거나 팔 때, 관심 종목이 5% 넘게 오르내릴 때, 대량지분 공시가 나올 때 바로 알려 드립니다.',
   },
   general: {
     kicker: '구루팔로우 Pro',
     title: '구루의 매매를 놓치지 않게',
-    body: '무제한 팔로우, 무제한 검색, 레이더 전체, 변동 알림, 광고 제거.',
+    body: '무제한 팔로우, 무제한 검색, 레이더 전체, 매수·매도·급등락 푸시, 광고 제거.',
   },
 };
 
@@ -88,7 +88,7 @@ export function ProModal() {
                       <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>
                         {o.plan === 'monthly' ? '월 구독' : '연 구독'}
                       </Text>
-                      {o.plan === 'yearly' ? <Pill label="24% 절약" tone="green" /> : null}
+                      {o.plan === 'yearly' ? <Pill label={`${YEARLY_SAVE_PCT}% 할인`} tone="green" /> : null}
                     </View>
                     <Text style={[T.meta, { marginTop: 4, fontSize: 11.5 }]} numberOfLines={1}>
                       {o.perks.slice(0, 2).join(' · ')}
@@ -102,7 +102,7 @@ export function ProModal() {
 
           <View style={{ paddingHorizontal: S.screenX, paddingTop: 14, gap: 8 }}>
             <Btn
-              label={busy ? '결제 중…' : `${plan === 'yearly' ? '연 39,000원' : '월 4,900원'}으로 구독`}
+              label={busy ? '결제 중…' : `${PLANS[plan].label}으로 구독`}
               variant="amber"
               onPress={buy}
               disabled={busy}

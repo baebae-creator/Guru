@@ -198,3 +198,20 @@ export function reportLabel(d: string | null | undefined): string {
   const [y, m] = d.split('-');
   return `${y}.${m}`;
 }
+
+/**
+ * CUSIP → 티커. 관심 종목은 앱에서 CUSIP 으로 저장되므로,
+ * 푸시 서버(관심 종목 ±5% 급등락 감시)에 넘길 때 티커로 바꾼다.
+ */
+let tickerIndex: Map<string, string> | null = null;
+export function tickerForCusip(cusip: string): string | undefined {
+  if (!tickerIndex) {
+    const idx = new Map<string, string>();
+    for (const s of data.stocks) if (s.ticker) idx.set(s.cusip, s.ticker);
+    for (const g of data.gurus) {
+      for (const h of g.holdings) if (h.ticker && !idx.has(h.cusip)) idx.set(h.cusip, h.ticker);
+    }
+    tickerIndex = idx;
+  }
+  return tickerIndex.get(cusip);
+}

@@ -62,19 +62,82 @@ User-Agent에 연락처 포함).
 
 ## 수익화 구조 (무료 / Pro)
 
-| | 무료 | Pro (월 4,900원 · 연 39,000원) |
+| | 무료 | Pro (월 2,900원 · 연 24,000원) |
 | --- | --- | --- |
 | 구루 팔로우 | 1명 (2명째에서 Pro 안내 모달) | 무제한 |
 | 종목 검색 | 하루 2회 (3회째에서 Pro 안내 모달) | 무제한 |
 | 동시 매수 레이더 | 상위만 | 전체 |
-| 13F 변동 알림 | 새 공시만 | 전체 |
+| 푸시 알림 | 구루 신규 매수·비중 확대 | 매수 + 매도 + 관심 종목 ±5% + 13D·13G |
 | 광고 배너 | 있음 | 없음 |
+
+연 구독은 월 2,000원꼴로 월 구독(12개월 34,800원)보다 31% 싸다. 가격은 `app/src/store.tsx` 의
+`PLANS` 한 곳에서만 고치면 Pro 모달·설정·구매 버튼·할인율 표시가 같이 바뀐다.
 
 - Pro 상태·팔로우·검색 횟수·관심 종목은 `AsyncStorage`에 저장됩니다.
 - 인앱결제 연결 지점은 `app/src/lib/pro.ts` 한 곳입니다. `purchasePro()` / `restorePro()`를
-  RevenueCat(`react-native-purchases`) 호출로 바꾸고, 스토어에 `gf.pro.monthly` ·
-  `gf.pro.yearly` 상품을 등록하면 화면은 그대로 동작합니다.
+  RevenueCat(`react-native-purchases`) 호출로 바꾸고, 스토어에 `gf.pro.monthly`(월 2,900원) ·
+  `gf.pro.yearly`(연 24,000원) 상품을 등록하면 화면은 그대로 동작합니다.
 - 개발 빌드에서는 Pro 모달·설정의 "테스트용 전환"으로 결제 없이 Pro 상태를 확인할 수 있습니다.
+
+## 푸시 알림 (구루 매매 · 관심 종목 ±5%)
+
+구조: 앱이 기기 토큰과 알림 설정을 Supabase 에 올리고, 워커가 15분마다 SEC EDGAR 와 Yahoo
+Finance 를 확인해 Expo Push 로 보낸다.
+
+```
+앱(Expo)                          Supabase                         워커(15분)
+─────────                         ─────────                        ──────────
+expo-notifications 토큰  ───────▶  push_subscriptions  ◀──────────  scripts/check_alerts.py
+설정 토글 4종            (RPC)     sent_alerts           ────────▶  또는 functions/check-alerts
+                                        │                                │
+                                        └────────── Expo Push API ───────┘
+                                                        │
+                                                   기기 알림
+```
+
+알림 4종(설정 화면): ① 구루 신규 매수·비중 확대(무료) ② 구루 비중 축소·전량 매도(Pro)
+③ 관심 종목 ±5% 급등락(Pro) ④ 13D·13G 대량지분 공시(Pro).
+
+- 앱: `app/src/lib/push.ts` — 권한 요청, Expo Push 토큰, Supabase 구독 동기화.
+  `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` 가 없으면 동기화를 건너뛰고
+  설정만 기기에 저장한다(앱은 그대로 동작).
+- DB: `supabase/migrations/001_push_alerts.sql` — `push_subscriptions`, `sent_alerts`.
+  앱은 테이블에 직접 접근하지 못하고 `gf_sync_subscription` / `gf_delete_subscription` 두 함수만 쓴다.
+- 워커: `scripts/check_alerts.py`(로컬·GitHub Actions) 와 `supabase/functions/check-alerts/index.ts`
+  (Supabase Edge Function, Deno). 두 구현은 같은 규칙을 쓰므로 한쪽을 고치면 다른 쪽도 같이 고칠 것.
+- 발송 문구 예: `워런 버핏 매수 — DAL 1.8→1.9% (+12%) · LEN 신규 0.7%`,
+  `NVDA 📉 -5.2% — 주가가 5.2% 떨어졌어요 ($132.40)`.
+- 같은 공시·같은 날 급등락은 `sent_alerts` 키로 한 번만 보낸다. Expo 가 `DeviceNotRegistered`
+  를 돌려준 토큰은 구독에서 지운다.
+
+### 실기기 푸시 켜기
+
+1. **Supabase** 프로젝트를 만들고 `supabase/migrations/001_push_alerts.sql` 을 적용한다
+   (`supabase db push` 또는 SQL 편집기에 붙여 실행).
+2. 앱 빌드 환경에 `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` 를 넣는다
+   (로컬은 `app/.env`, EAS 는 `eas secret`/`eas.json` 의 build env).
+3. **Firebase(Android)** — Firebase 콘솔에서 앱 `com.baebae.gurufollow` 를 추가하고
+   `google-services.json` 을 `app/` 에 둔 뒤, 서비스 계정 키(FCM V1)를 EAS 에 올린다:
+   `npx eas-cli credentials` → Android → `com.baebae.gurufollow` → Push Notifications →
+   "Upload a Google Service Account Key" (Firebase 프로젝트 설정 → 서비스 계정 → 새 비공개 키).
+   Expo Push 가 이 키로 FCM V1 을 통해 전달한다.
+4. **iOS** 는 Apple 푸시 키(.p8)를 같은 `eas credentials` 메뉴에서 올린다.
+5. **워커 스케줄** — 15분마다 도는 두 가지 방법 중 하나.
+   - **GitHub Actions**: `deploy/check-alerts.workflow.yml` 을 `.github/workflows/check-alerts.yml` 로
+     복사해 커밋하고, 저장소 시크릿에 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+     (필요 시) `EXPO_ACCESS_TOKEN`, `GURU_UA` 를 넣는다.
+     (워크플로 파일은 GitHub App 에 `workflows` 권한이 있어야 푸시되므로, 이 파일은 `deploy/` 에
+     템플릿으로 두었다.)
+   - **Supabase 안에서**: `supabase functions deploy check-alerts` 후 `pg_cron` + `pg_net` 으로
+     15분마다 `https://<project>.functions.supabase.co/check-alerts` 를 호출한다.
+6. Expo Go 에서는 SDK 53+ 부터 원격 푸시가 제한된다. 실기기 확인은 development build
+   (`npx eas build --profile development`)로 한다.
+
+```bash
+python3 scripts/check_alerts.py --dry-run                    # 발송 없이 확인
+python3 scripts/check_alerts.py --dry-run --guru buffett --watch NVDA   # Supabase 없이 시험
+python3 scripts/check_alerts.py                              # 실제 발송(환경변수 필요)
+```
 
 ## 디자인
 
@@ -106,14 +169,21 @@ app/                 Expo + TypeScript 앱
   src/theme.ts       디자인 토큰(다크 팔레트·타이포·섹터 색)
   src/store.tsx      Pro·팔로우·검색 한도 상태(AsyncStorage)
   src/lib/pro.ts     인앱결제 연결 지점(모의 구현)
+  src/lib/push.ts    푸시 토큰·권한·Supabase 구독 동기화
   src/components/    공통 UI, 아이콘, 차트, Pro 모달
   src/screens/       레이더·랭킹·구루·검색·종목·설정
   src/data/          gurus_13f.json + 섹터 분류/조회·포맷 유틸 + guruPhotos.ts(얼굴 사진 매핑)
   assets/gurus/      구루 21명 얼굴 사진 256×256
 scripts/
   fetch_sec_13f.py   SEC EDGAR 13F/13D 수집·파싱
+  check_alerts.py    푸시 알림 워커(13F 매수·매도, 13D/G, 관심 종목 ±5%)
   shoot.py           웹 번들 스크린샷(디자인 QA)
   shoot_docs.py      README용 화면 스크린샷(docs/screens)
   shoot_search_guru.py  구루 검색 결과 화면 캡처
   photos/            구루 얼굴 사진 크롭 파이프라인(YuNet 얼굴 검출) + 출처 목록
+supabase/
+  migrations/001_push_alerts.sql      기기 구독·중복 발송 방지 테이블과 RPC
+  functions/check-alerts/index.ts     같은 워커의 Deno(Edge Function) 구현
+deploy/
+  check-alerts.workflow.yml           15분 워커 GitHub Actions 템플릿(.github/workflows 로 복사)
 ```

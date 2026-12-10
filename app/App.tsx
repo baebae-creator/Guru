@@ -1,11 +1,12 @@
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native';
 import { ProModal } from './src/components/ProModal';
 import { Icon, type IconName } from './src/components/Icon';
 import { C } from './src/theme';
 import { StoreProvider } from './src/store';
+import { configurePush } from './src/lib/push';
 import { isTab, type Route, type Tab } from './src/nav';
 import { RadarScreen } from './src/screens/Radar';
 import { RankingScreen } from './src/screens/Ranking';
@@ -112,6 +113,11 @@ function Shell() {
 }
 
 export default function App() {
+  // 앱이 열려 있을 때도 알림 배너가 보이도록 핸들러를 한 번 등록한다.
+  useEffect(() => {
+    configurePush();
+  }, []);
+
   return (
     <StoreProvider>
       <Shell />

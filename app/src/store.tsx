@@ -1,21 +1,41 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { tickerForCusip } from './data';
+import {
+  pushStateLabel,
+  removeSubscription,
+  syncSubscription,
+  type PushState,
+} from './lib/push';
 
 export const FREE_FOLLOW_LIMIT = 1;
 export const FREE_SEARCH_PER_DAY = 2;
 
 export const PLANS = {
-  monthly: { id: 'gf.pro.monthly', price: 4900, label: '월 4,900원' },
-  yearly: { id: 'gf.pro.yearly', price: 39000, label: '연 39,000원' },
+  monthly: { id: 'gf.pro.monthly', price: 2900, label: '월 2,900원' },
+  yearly: { id: 'gf.pro.yearly', price: 24000, label: '연 24,000원' },
 } as const;
+
+/** 연 구독을 월 단위로 나눈 값(2,000원). */
+export const YEARLY_PER_MONTH = Math.round(PLANS.yearly.price / 12);
+/** 월 구독 12개월 대비 연 구독 할인율(31%). */
+export const YEARLY_SAVE_PCT = Math.round((1 - PLANS.yearly.price / (PLANS.monthly.price * 12)) * 100);
 
 export type ProReason = 'follow' | 'search' | 'radar' | 'alerts' | 'general';
 
+/** 설정 화면의 알림 토글 4종. 서버(`push_subscriptions`)의 플래그와 1:1로 대응한다. */
 export interface NotifSettings {
-  newFiling: boolean;
-  consensus: boolean;
-  watchStock: boolean;
+  /** 구루 신규 매수·비중 확대 */
+  guruBuy: boolean;
+  /** 구루 비중 축소·전량 매도 */
+  guruSell: boolean;
+  /** 관심 종목 ±5% 급등락 */
+  priceMove: boolean;
+  /** 13D/13G 대량지분 공시 */
+  bulkFiling: boolean;
 }
+
+export type NotifKey = keyof NotifSettings;
 
 interface Persisted {
   pro: boolean;
@@ -34,14 +54,32 @@ const DEFAULT: Persisted = {
   recent: [],
   searchDate: '',
   searchCount: 0,
-  notif: { newFiling: true, consensus: true, watchStock: false },
+  notif: { guruBuy: true, guruSell: true, priceMove: true, bulkFiling: false },
 };
 
 const KEY = 'gurufollow.v1';
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** 예전 버전(3종 토글) 저장값을 새 4종으로 옮긴다. */
+function migrateNotif(raw: unknown): NotifSettings {
+  const n = (raw ?? {}) as Partial<NotifSettings> & { newFiling?: boolean; consensus?: boolean; watchStock?: boolean };
+  return {
+    guruBuy: n.guruBuy ?? n.newFiling ?? DEFAULT.notif.guruBuy,
+    guruSell: n.guruSell ?? n.watchStock ?? DEFAULT.notif.guruSell,
+    priceMove: n.priceMove ?? DEFAULT.notif.priceMove,
+    bulkFiling: n.bulkFiling ?? n.consensus ?? DEFAULT.notif.bulkFiling,
+  };
+}
+
+/** 관심 종목은 CUSIP 으로 저장되므로 서버에는 티커로 바꿔 보낸다. */
+const watchTickers = (cusips: string[]) =>
+  cusips.map((c) => tickerForCusip(c)).filter((t): t is string => !!t);
+
 interface Store extends Persisted {
   ready: boolean;
+  pushState: PushState | null;
+  pushLabel: string;
+  enablePush: () => Promise<void>;
   followLimit: number;
   searchLimit: number;
   searchesLeft: number;
@@ -65,6 +103,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<Persisted>(DEFAULT);
   const [ready, setReady] = useState(false);
   const [proModal, setProModal] = useState<ProReason | null>(null);
+  const [pushState, setPushState] = useState<PushState | null>(null);
   const hydrated = useRef(false);
 
   useEffect(() => {
@@ -73,7 +112,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const s = await AsyncStorage.getItem(KEY);
         if (s) {
           const p = JSON.parse(s) as Partial<Persisted>;
-          setState({ ...DEFAULT, ...p, notif: { ...DEFAULT.notif, ...(p.notif ?? {}) } });
+          setState({ ...DEFAULT, ...p, notif: migrateNotif(p.notif) });
         }
       } catch {
         // 저장소를 못 읽어도 앱은 기본값으로 동작한다.
@@ -89,6 +128,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state]);
 
   const setPro = useCallback((v: boolean) => setState((s) => ({ ...s, pro: v })), []);
+
+  // 팔로우·관심 종목·알림 설정이 바뀌면 서버 구독을 갱신한다(권한 팝업은 띄우지 않는다).
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    const t = setTimeout(async () => {
+      const s = stateRef.current;
+      const st = await syncSubscription({
+        follows: s.follows,
+        watchTickers: watchTickers(s.watch),
+        alerts: s.notif,
+        isPro: s.pro,
+      });
+      if (alive) setPushState(st);
+    }, 900);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [ready, state.follows, state.watch, state.notif, state.pro]);
+
+  /** 사용자가 알림 토글을 켜는 순간: 권한 팝업 → 토큰 → 서버 동기화. */
+  const enablePush = useCallback(async () => {
+    const s = stateRef.current;
+    const st = await syncSubscription(
+      { follows: s.follows, watchTickers: watchTickers(s.watch), alerts: s.notif, isPro: s.pro },
+      true,
+    );
+    setPushState(st);
+  }, []);
 
   const toggleFollow = useCallback(
     (id: string): 'followed' | 'unfollowed' | 'limit' => {
@@ -145,7 +216,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const resetAll = useCallback(() => setState({ ...DEFAULT }), []);
+  const resetAll = useCallback(() => {
+    setState({ ...DEFAULT });
+    void removeSubscription();
+  }, []);
 
   const value = useMemo<Store>(() => {
     const d = today();
@@ -154,6 +228,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       ...state,
       ready,
       proModal,
+      pushState,
+      pushLabel: pushStateLabel(pushState),
+      enablePush,
       followLimit: FREE_FOLLOW_LIMIT,
       searchLimit: FREE_SEARCH_PER_DAY,
       searchesLeft: state.pro ? Infinity : Math.max(0, FREE_SEARCH_PER_DAY - used),
@@ -169,7 +246,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       closePro: () => setProModal(null),
       resetAll,
     };
-  }, [state, ready, proModal, setPro, toggleFollow, submitSearch, removeRecent, toggleWatch, setNotif, resetAll]);
+  }, [state, ready, proModal, pushState, enablePush, setPro, toggleFollow, submitSearch, removeRecent, toggleWatch, setNotif, resetAll]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

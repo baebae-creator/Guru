@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { C, F, S, T } from '../theme';
+import { C, S, T } from '../theme';
 import { OFFERS, purchasePro, type PlanId } from '../lib/pro';
 import { useStore } from '../store';
-import { Btn, Rule } from './UI';
+import { Btn, Pill } from './UI';
+import { Icon } from './Icon';
 
 const HEADLINE: Record<string, { kicker: string; title: string; body: string }> = {
   follow: {
@@ -57,61 +58,76 @@ export function ProModal() {
   return (
     <Modal transparent visible={open} animationType="fade" onRequestClose={closePro}>
       <View style={styles.backdrop}>
-        <View style={styles.sheet}>
+        <View style={styles.sheet} nativeID="gf-pro-sheet">
+          <View style={styles.grabber} />
           <View style={styles.head}>
-            <Text style={T.micro}>{head.kicker}</Text>
-            <Text style={[T.h1, { marginTop: 8 }]}>{head.title}</Text>
-            <Text style={[T.bodySm, { marginTop: 8 }]}>{head.body}</Text>
+            <Pill label={head.kicker} tone="amber" />
+            <Text style={[T.h1, { marginTop: 12 }]}>{head.title}</Text>
+            <Text style={[T.bodySm, { marginTop: 8, lineHeight: 20 }]}>{head.body}</Text>
           </View>
-          <Rule />
-          {OFFERS.map((o, i) => {
-            const on = o.plan === plan;
-            return (
-              <React.Fragment key={o.plan}>
-                <Pressable onPress={() => setPlan(o.plan)} style={styles.plan} focusable={false}>
-                  <View style={[styles.radio, on && { borderColor: C.navy }]}>
+
+          <View style={{ paddingHorizontal: S.screenX, gap: 8 }}>
+            {OFFERS.map((o) => {
+              const on = o.plan === plan;
+              return (
+                <Pressable
+                  key={o.plan}
+                  onPress={() => setPlan(o.plan)}
+                  focusable={false}
+                  accessibilityLabel={o.plan === 'monthly' ? '월 구독 선택' : '연 구독 선택'}
+                  style={[
+                    styles.plan,
+                    { borderColor: on ? C.amber : C.border, backgroundColor: on ? C.amberBg : C.surfaceAlt },
+                  ]}
+                >
+                  <View style={[styles.radio, on && { borderColor: C.amber }]}>
                     {on ? <View style={styles.radioDot} /> : null}
                   </View>
-                  <View style={{ flex: 1, paddingRight: 8 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                      <Text style={{ fontFamily: F.serifBold, fontSize: 16, color: C.ink }}>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>
                         {o.plan === 'monthly' ? '월 구독' : '연 구독'}
                       </Text>
-                      <Text style={[T.numSm, { fontSize: 15 }]}>{o.label}</Text>
+                      {o.plan === 'yearly' ? <Pill label="24% 절약" tone="green" /> : null}
                     </View>
-                    <Text style={[T.meta, { marginTop: 4 }]}>{o.perks.join(' · ')}</Text>
+                    <Text style={[T.meta, { marginTop: 4, fontSize: 11.5 }]} numberOfLines={1}>
+                      {o.perks.slice(0, 2).join(' · ')}
+                    </Text>
                   </View>
+                  <Text style={{ fontSize: 15, fontWeight: '700', color: C.text, fontVariant: ['tabular-nums'] }}>{o.label}</Text>
                 </Pressable>
-                {i < OFFERS.length - 1 ? <Rule /> : null}
-              </React.Fragment>
-            );
-          })}
-          <Rule />
-          <View style={styles.actions}>
+              );
+            })}
+          </View>
+
+          <View style={{ paddingHorizontal: S.screenX, paddingTop: 14, gap: 8 }}>
             <Btn
               label={busy ? '결제 중…' : `${plan === 'yearly' ? '연 39,000원' : '월 4,900원'}으로 구독`}
-              variant="solid"
+              variant="amber"
               onPress={buy}
               disabled={busy}
-              style={{ flex: 1 }}
+              icon="trendUp"
             />
             <Btn label="닫기" variant="quiet" onPress={closePro} />
           </View>
-          {err ? <Text style={[T.meta, { color: C.down, paddingHorizontal: 20 }]}>{err}</Text> : null}
+          {err ? <Text style={{ fontSize: 11.5, color: C.redBright, paddingHorizontal: S.screenX, paddingTop: 8 }}>{err}</Text> : null}
           {__DEV__ && !pro ? (
             <Pressable
               onPress={() => {
                 setPro(true);
                 closePro();
               }}
-              style={{ padding: 14, alignItems: 'center' }}
+              style={{ padding: 12, alignItems: 'center' }}
+              accessibilityLabel="테스트용 Pro 전환"
             >
-              <Text style={{ fontSize: 11, color: C.inkFaint }}>테스트용: 결제 없이 이 기기만 Pro로 전환</Text>
+              <Text style={{ fontSize: 11, color: C.textFaint }}>테스트용: 결제 없이 이 기기만 Pro로 전환</Text>
             </Pressable>
           ) : null}
-          <Text style={styles.fine}>
-            구독은 스토어 계정에 청구되며, 해지 전까지 자동 갱신됩니다. 정보 제공 서비스로 투자 권유가 아닙니다.
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingTop: 4 }}>
+            <Icon name="lock" size={11} color={C.textFaint} />
+            <Text style={{ fontSize: 10, color: C.textFaint }}>스토어 계정에 청구 · 해지 전까지 자동 갱신</Text>
+          </View>
+          <Text style={styles.fine}>정보 제공 서비스로 투자 권유가 아닙니다.</Text>
         </View>
       </View>
     </Modal>
@@ -121,40 +137,51 @@ export function ProModal() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(17,19,23,0.55)',
+    backgroundColor: C.scrim,
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: C.paper,
-    borderTopWidth: 1,
-    borderColor: C.ruleStrong,
-    paddingBottom: 8,
+    backgroundColor: C.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderColor: C.border,
+    paddingBottom: 18,
   },
-  head: { paddingHorizontal: S.screenX, paddingTop: 22, paddingBottom: 18 },
+  grabber: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: C.surfaceHi,
+    alignSelf: 'center',
+    marginTop: 10,
+  },
+  head: { paddingHorizontal: S.screenX, paddingTop: 14, paddingBottom: 18 },
   plan: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: S.screenX,
-    paddingVertical: 14,
+    borderWidth: 1,
+    borderRadius: S.radiusSm,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     outlineWidth: 0,
   } as object,
   radio: {
-    width: 15,
-    height: 15,
-    borderWidth: 1,
-    borderColor: C.ruleStrong,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: C.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioDot: { width: 7, height: 7, backgroundColor: C.navy },
-  actions: { flexDirection: 'row', gap: 8, paddingHorizontal: S.screenX, paddingTop: 14 },
+  radioDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.amber },
   fine: {
     fontSize: 10,
     lineHeight: 14,
-    color: C.inkFaint,
-    paddingHorizontal: S.screenX,
-    paddingTop: 12,
-    paddingBottom: 10,
+    color: C.textFaint,
+    textAlign: 'center',
+    paddingTop: 6,
   },
 });

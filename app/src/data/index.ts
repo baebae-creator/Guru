@@ -56,7 +56,7 @@ const NAME_MAP: Record<string, string> = {
   'UNITEDHEALTH GROUP': 'UnitedHealth Group',
 };
 
-const SUFFIX = /\s+(INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|PLC|NV|SA|AG|TR|TRUST|HLDNGS|HOLDINGS|GROUP)$/;
+const SUFFIX = /\s+(INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|PLC|NV|SA|AG|TR|TRUST|HLDNGS|HOLDINGS|GROUP|DEL|DEL\.)$/;
 
 /** 종목 이름을 화면에 쓰기 좋게 다듬는다(공시 원문 이름은 대문자 축약이 많다). */
 export function issuerName(input: string): string {
@@ -64,7 +64,7 @@ export function issuerName(input: string): string {
   const mapped = NAME_MAP[collapsed];
   if (mapped) return mapped;
   let t = collapsed.replace(/\s+-\s+US(E[TP])?$/i, '');
-  t = t.replace(SUFFIX, '');
+  t = t.replace(SUFFIX, '').replace(SUFFIX, '');
   if (t.length < 3) t = collapsed;
   return t
     .split(' ')
@@ -111,6 +111,35 @@ export function weightText(w: number): string {
 }
 
 export const guruById = (id: string): Guru | undefined => data.gurus.find((g) => g.id === id);
+
+/** 원형 아바타 머리글자에 쓰는 영어 이름. */
+export const guruNameEn = (id: string): string => {
+  const g = guruById(id);
+  return g?.nameEn ?? g?.nameKo ?? '?';
+};
+
+/** 이번 분기 구루 13F 전체의 매수·매도·유지 금액. */
+export function flowTotals(): { bought: number; sold: number; held: number; buys: number; sells: number } {
+  let bought = 0;
+  let sold = 0;
+  let held = 0;
+  let buys = 0;
+  let sells = 0;
+  for (const g of data.gurus) {
+    for (const h of g.holdings) {
+      if (h.change === 'new' || h.change === 'increase') {
+        bought += h.value;
+        buys += 1;
+      } else if (h.change === 'decrease') {
+        sold += h.value;
+        sells += 1;
+      } else {
+        held += h.value;
+      }
+    }
+  }
+  return { bought, sold, held, buys, sells };
+}
 
 export const rankedGurus = (): Guru[] => [...data.gurus].sort((a, b) => a.rank - b.rank);
 

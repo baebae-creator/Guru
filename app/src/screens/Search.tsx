@@ -1,13 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { C, F, S, T } from '../theme';
-import { Disclaimer, Empty, Monogram, Rule, SectionHead } from '../components/UI';
+import { C, S, T } from '../theme';
+import {
+  Avatar,
+  Card,
+  Disclaimer,
+  Empty,
+  IconButton,
+  Pill,
+  SectionTitle,
+  TickerBadge,
+} from '../components/UI';
+import { Icon } from '../components/Icon';
 import { compactName, data, rankedGurus, searchStocks, topByHolders } from '../data';
+import { sectorOf } from '../data/sectors';
 import { useStore } from '../store';
 import type { Route } from '../nav';
 
 export function SearchScreen({ go }: { go: (r: Route) => void }) {
-  const { submitSearch, recent, pro, searchesLeft, openPro } = useStore();
+  const { submitSearch, removeRecent, recent, pro, searchesLeft, openPro, isWatched, toggleWatch } = useStore();
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
 
@@ -23,18 +34,21 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
     if (!query) return [];
     const q = query.toLowerCase();
     return rankedGurus().filter(
-      (g) => g.nameKo.includes(query) || g.fund.toLowerCase().includes(q) || g.nameEn.toLowerCase().includes(q),
+      (g) => g.nameKo.includes(query) || g.nameEn.toLowerCase().includes(q) || g.fund.toLowerCase().includes(q),
     );
   }, [query]);
   const leaders = topByHolders(5);
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
-      <View style={{ paddingHorizontal: S.screenX, paddingTop: 18 }}>
-        <Text style={T.micro}>티커 · 종목명 · 구루 이름</Text>
-        <Text style={[T.display, { marginTop: 10 }]}>종목 검색</Text>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
+      <View style={{ paddingHorizontal: S.screenX, paddingTop: 16 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text style={T.display}>종목 검색</Text>
+          <IconButton name="bell" onPress={() => go({ name: 'settings' })} accessibilityLabel="알림" />
+        </View>
 
         <View style={styles.field}>
+          <Icon name="search" size={18} color={C.textSub} strokeWidth={2} />
           <TextInput
             value={text}
             onChangeText={(v) => {
@@ -43,25 +57,34 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
             }}
             onSubmitEditing={() => run(text)}
             placeholder="엔비디아, NVDA, 버핏"
-            placeholderTextColor={C.inkFaint}
+            placeholderTextColor={C.textFaint}
             style={styles.input}
             returnKeyType="search"
             autoCorrect={false}
             autoCapitalize="none"
             accessibilityLabel="종목 검색"
           />
-          <Pressable onPress={() => run(text)} hitSlop={8} style={{ paddingLeft: 12, paddingBottom: 6 }}>
-            <Text style={{ fontSize: 12.5, color: C.navy, fontWeight: '700', letterSpacing: 0.3 }}>검색</Text>
-          </Pressable>
+          {text ? (
+            <Pressable
+              onPress={() => {
+                setText('');
+                setQuery('');
+              }}
+              hitSlop={8}
+              accessibilityLabel="입력 지우기"
+            >
+              <Icon name="close" size={16} color={C.textFaint} strokeWidth={2.2} />
+            </Pressable>
+          ) : null}
         </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
-          <Text style={T.meta}>
-            {pro ? 'Pro · 검색 제한 없음' : `무료 검색 ${searchesLeft}회 남음 · 하루 2회`}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+          <Text style={[T.meta, { fontSize: 11.5 }]}>
+            {pro ? 'Pro · 검색 제한 없음' : searchesLeft > 0 ? `무료 검색 ${searchesLeft}회 남음 · 하루 2회` : '무료 검색을 다 썼습니다 · 하루 2회'}
           </Text>
           {!pro ? (
-            <Text style={[T.meta, { color: C.navy, fontWeight: '600' }]} onPress={() => openPro('search')}>
-              무제한으로 →
-            </Text>
+            <Pressable onPress={() => openPro('search')} hitSlop={6}>
+              <Text style={{ fontSize: 11.5, color: C.greenBright, fontWeight: '700' }}>무제한으로 →</Text>
+            </Pressable>
           ) : null}
         </View>
       </View>
@@ -70,59 +93,91 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
         <>
           {recent.length > 0 ? (
             <View style={{ paddingHorizontal: S.screenX }}>
-              <SectionHead label="최근 검색" />
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingBottom: 4 }}>
+              <SectionTitle label="RECENT SEARCHES · 최근 검색" />
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {recent.map((r) => (
-                  <Pressable key={r} onPress={() => { setText(r); run(r); }}>
-                    <Text style={styles.chipText}>{r}</Text>
-                  </Pressable>
+                  <View key={r} style={styles.chip}>
+                    <Pressable onPress={() => { setText(r); run(r); }} hitSlop={4}>
+                      <Text style={{ fontSize: 12.5, color: C.text, fontWeight: '600' }}>{r}</Text>
+                    </Pressable>
+                    <Pressable onPress={() => removeRecent(r)} hitSlop={8} accessibilityLabel={`${r} 지우기`}>
+                      <Icon name="close" size={13} color={C.textFaint} strokeWidth={2.2} />
+                    </Pressable>
+                  </View>
                 ))}
               </View>
             </View>
           ) : null}
 
           <View style={{ paddingHorizontal: S.screenX }}>
-            <SectionHead label="구루가 가장 많이 가진 종목" />
-            <Rule />
-            {leaders.map((s, i) => (
-              <View key={s.cusip}>
-                <Pressable style={styles.row} onPress={() => go({ name: 'stock', cusip: s.cusip })}>
-                  <Text style={[styles.rank, { color: i < 3 ? C.gold : C.inkFaint }]}>
-                    {String(i + 1).padStart(2, '0')}
-                  </Text>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={[T.h3, { fontSize: 14.5 }]} numberOfLines={1}>
-                      {compactName(s.issuer)}
-                    </Text>
-                    <Text style={[T.meta, { marginTop: 2 }]}>
-                      {s.ticker ?? '—'} · {s.holderCount}명 보유
-                    </Text>
+            <SectionTitle label="구루가 가장 많이 가진 종목" />
+            <Card pad={0}>
+              {leaders.map((s, i) => {
+                const watched = isWatched(s.cusip);
+                return (
+                  <View key={s.cusip}>
+                    {i > 0 ? <View style={[styles.rowRule, { marginLeft: 62 }]} /> : null}
+                    <View style={styles.row}>
+                      <Pressable
+                        style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
+                        onPress={() => go({ name: 'stock', cusip: s.cusip })}
+                        accessibilityLabel={`${compactName(s.issuer)} 종목`}
+                      >
+                        <TickerBadge ticker={s.ticker} sector={sectorOf(s.ticker, s.issuer)} size={34} />
+                        <View style={{ flex: 1, marginLeft: 11 }}>
+                          <Text style={[T.h3, { fontSize: 14 }]} numberOfLines={1}>
+                            {compactName(s.issuer)}
+                          </Text>
+                          <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>
+                            {s.ticker ?? '—'} · {s.holderCount}명 보유
+                          </Text>
+                        </View>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => toggleWatch(s.cusip)}
+                        hitSlop={6}
+                        accessibilityLabel={`${compactName(s.issuer)} 관심 종목`}
+                        style={[styles.plus, watched && { backgroundColor: C.greenBg, borderColor: 'transparent' }]}
+                      >
+                        <Icon
+                          name={watched ? 'check' : 'plus'}
+                          size={15}
+                          color={watched ? C.greenBright : C.textSub}
+                          strokeWidth={2.3}
+                        />
+                      </Pressable>
+                    </View>
                   </View>
-                  <Text style={[T.numSm, { color: C.navy }]}>{s.holderCount}명</Text>
-                </Pressable>
-                <Rule />
-              </View>
-            ))}
+                );
+              })}
+            </Card>
           </View>
 
           <View style={{ paddingHorizontal: S.screenX }}>
-            <SectionHead label="많이 찾는 구루" />
-            <Rule />
-            {rankedGurus()
-              .slice(0, 4)
-              .map((g) => (
-                <View key={g.id}>
-                  <Pressable style={styles.row} onPress={() => go({ name: 'guru', id: g.id })}>
-                    <Monogram name={g.nameKo} size={34} />
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <Text style={[T.h3, { fontSize: 14 }]}>{g.nameKo}</Text>
-                      <Text style={[T.meta, { marginTop: 2 }]}>{g.fund}</Text>
-                    </View>
-                    <Text style={[T.meta]}>{g.cagr != null ? `${g.cagr}%` : '—'}</Text>
-                  </Pressable>
-                  <Rule />
-                </View>
-              ))}
+            <SectionTitle label="많이 찾는 구루" />
+            <Card pad={0}>
+              {rankedGurus()
+                .slice(0, 4)
+                .map((g, i) => (
+                  <View key={g.id}>
+                    {i > 0 ? <View style={[styles.rowRule, { marginLeft: 62 }]} /> : null}
+                    <Pressable
+                      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+                      onPress={() => go({ name: 'guru', id: g.id })}
+                      accessibilityLabel={`${g.nameKo} 상세`}
+                    >
+                      <Avatar name={g.nameEn || g.nameKo} size={38} />
+                      <View style={{ flex: 1, marginLeft: 11 }}>
+                        <Text style={[T.h3, { fontSize: 14 }]}>{g.nameKo}</Text>
+                        <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]} numberOfLines={1}>
+                          {g.fund}
+                        </Text>
+                      </View>
+                      <Pill label={g.cagr != null ? `연 ${g.cagr}%` : '13F'} tone={g.cagr != null ? 'green' : 'neutral'} />
+                    </Pressable>
+                  </View>
+                ))}
+            </Card>
           </View>
         </>
       ) : (
@@ -133,57 +188,80 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
 
           {results.length > 0 ? (
             <>
-              <SectionHead label={`종목 ${results.length}건`} />
-              <Rule />
-              {results.map((s) => (
-                <View key={s.cusip}>
-                  <Pressable style={styles.row} onPress={() => go({ name: 'stock', cusip: s.cusip })}>
-                    <View style={{ width: 62 }}>
-                      <Text style={[T.bodySm, { color: C.ink, fontWeight: '700' }]} numberOfLines={1}>
-                        {s.ticker ?? '—'}
-                      </Text>
+              <SectionTitle label={`COMPANIES · 종목 ${results.length}건`} />
+              <Card pad={0}>
+                {results.map((s, i) => {
+                  const watched = isWatched(s.cusip);
+                  return (
+                    <View key={s.cusip}>
+                      {i > 0 ? <View style={[styles.rowRule, { marginLeft: 62 }]} /> : null}
+                      <View style={styles.row}>
+                        <Pressable
+                          style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
+                          onPress={() => go({ name: 'stock', cusip: s.cusip })}
+                          accessibilityLabel={`${compactName(s.issuer)} 종목`}
+                        >
+                          <TickerBadge ticker={s.ticker} sector={sectorOf(s.ticker, s.issuer)} size={34} />
+                          <View style={{ flex: 1, marginLeft: 11 }}>
+                            <Text style={[T.h3, { fontSize: 14 }]} numberOfLines={1}>
+                              {compactName(s.issuer)}
+                            </Text>
+                            <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]} numberOfLines={1}>
+                              {s.ticker ?? '—'} · {s.holderCount}명 보유 · 매수 {s.buyers} / 매도 {s.sellers}
+                            </Text>
+                          </View>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => toggleWatch(s.cusip)}
+                          hitSlop={6}
+                          accessibilityLabel={`${compactName(s.issuer)} 관심 종목`}
+                          style={[styles.plus, watched && { backgroundColor: C.greenBg, borderColor: 'transparent' }]}
+                        >
+                          <Icon
+                            name={watched ? 'check' : 'plus'}
+                            size={15}
+                            color={watched ? C.greenBright : C.textSub}
+                            strokeWidth={2.3}
+                          />
+                        </Pressable>
+                      </View>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[T.body, { fontSize: 13.5 }]} numberOfLines={1}>
-                        {compactName(s.issuer)}
-                      </Text>
-                      <Text style={[T.meta, { marginTop: 2 }]}>
-                        {s.holderCount}명 보유 · 매수·확대 {s.buyers} / 매도·축소 {s.sellers}
-                      </Text>
-                    </View>
-                    <Text style={[T.numSm, { fontSize: 14, color: C.navy }]}>{s.holderCount}명</Text>
-                  </Pressable>
-                  <Rule />
-                </View>
-              ))}
+                  );
+                })}
+              </Card>
             </>
           ) : null}
 
           {guruHits.length > 0 ? (
             <>
-              <SectionHead label={`구루 ${guruHits.length}명`} />
-              <Rule />
-              {guruHits.map((g) => (
-                <View key={g.id}>
-                  <Pressable style={styles.row} onPress={() => go({ name: 'guru', id: g.id })}>
-                    <Monogram name={g.nameKo} size={34} />
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <Text style={[T.h3, { fontSize: 14 }]}>{g.nameKo}</Text>
-                      <Text style={[T.meta, { marginTop: 2 }]}>
-                        {g.fundShort} · 랭킹 {g.rank}위
-                      </Text>
-                    </View>
-                    <Text style={[T.meta]}>{g.cagr != null ? `공개 ${g.cagr}%` : '—'}</Text>
-                  </Pressable>
-                  <Rule />
-                </View>
-              ))}
+              <SectionTitle label={`GURUS · 구루 ${guruHits.length}명`} />
+              <Card pad={0}>
+                {guruHits.map((g, i) => (
+                  <View key={g.id}>
+                    {i > 0 ? <View style={[styles.rowRule, { marginLeft: 62 }]} /> : null}
+                    <Pressable
+                      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+                      onPress={() => go({ name: 'guru', id: g.id })}
+                      accessibilityLabel={`${g.nameKo} 상세`}
+                    >
+                      <Avatar name={g.nameEn || g.nameKo} size={38} />
+                      <View style={{ flex: 1, marginLeft: 11 }}>
+                        <Text style={[T.h3, { fontSize: 14 }]}>{g.nameKo}</Text>
+                        <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>
+                          {g.fundShort} · 랭킹 {g.rank}위
+                        </Text>
+                      </View>
+                      <Pill label={g.cagr != null ? `공개 ${g.cagr}%` : '13F'} tone={g.cagr != null ? 'green' : 'neutral'} />
+                    </Pressable>
+                  </View>
+                ))}
+              </Card>
             </>
           ) : null}
         </View>
       )}
 
-      <Text style={[T.meta, { paddingHorizontal: S.screenX, paddingTop: 18 }]}>
+      <Text style={[T.meta, { paddingHorizontal: S.screenX, paddingTop: 18, fontSize: 11.5 }]}>
         {data.stocks.length}개 종목 · {data.gurusWithData}개 펀드 13F 기준
       </Text>
       <Disclaimer />
@@ -194,26 +272,45 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
 const styles = StyleSheet.create({
   field: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    borderBottomWidth: 1,
-    borderBottomColor: C.ink,
-    marginTop: 18,
+    alignItems: 'center',
+    gap: 9,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: S.pill,
+    paddingHorizontal: 14,
+    height: 46,
+    marginTop: 16,
   },
   input: {
     flex: 1,
     minWidth: 0,
     outlineWidth: 0,
-    fontFamily: F.serif,
-    fontSize: 19,
-    color: C.ink,
-    paddingVertical: 6,
-    paddingLeft: 0,
+    outlineStyle: 'none',
+    fontSize: 14,
+    color: C.text,
+    paddingVertical: 0,
+  } as object,
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: C.surfaceAlt,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: S.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
-  chipText: {
-    fontSize: 13,
-    color: C.inkSoft,
-    textDecorationLine: 'underline',
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, paddingHorizontal: 14 },
+  rowRule: { height: S.rule, backgroundColor: C.border },
+  plus: {
+    width: 30,
+    height: 30,
+    borderRadius: S.pill,
+    borderWidth: 1,
+    borderColor: C.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 13 },
-  rank: { fontFamily: F.serifBold, fontSize: 13, width: 26 },
 });

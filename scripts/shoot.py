@@ -29,52 +29,68 @@ async def main():
         errs = []
         page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
         await page.goto(f"http://127.0.0.1:{PORT}/", wait_until="networkidle")
-        await page.wait_for_timeout(2500)
+        await page.wait_for_timeout(2800)
 
         async def shot(name):
             await page.wait_for_timeout(500)
             await page.screenshot(path=os.path.join(OUT, f"{name}.png"))
             print("shot", name)
 
-        await shot("01_radar")
-        await page.get_by_text("랭킹", exact=True).first.click()
-        await shot("02_ranking")
-        await page.get_by_text("13F 계산 1년", exact=True).first.click()
-        await shot("03_ranking_13f")
-        # 구루 상세
+        await shot("01_home")
+        await page.mouse.wheel(0, 780)
+        await shot("02_home_scroll")
+        await page.mouse.wheel(0, 900)
+        await shot("03_home_scroll2")
+
+        await page.get_by_label("탭: 랭킹").click()
+        await shot("04_ranking")
+        await page.get_by_label("탭: 13F 1년").click()
+        await shot("05_ranking_13f")
+
         await page.get_by_text("짐 사이먼스", exact=True).first.click()
-        await shot("04_guru")
-        await page.mouse.wheel(0, 700)
-        await shot("05_guru_scroll")
+        await shot("06_guru")
+        await page.mouse.wheel(0, 520)
+        await shot("07_guru_sector")
+        await page.get_by_label("탭: 보유 상위").click()
+        await page.mouse.wheel(0, 420)
+        await shot("08_guru_top")
+        await page.get_by_label("탭: 최근 매매").click()
+        await page.mouse.wheel(0, -900)
         await page.get_by_text("팔로우", exact=True).first.click()
-        await shot("06_guru_followed")
-        await page.get_by_text("‹ 뒤로", exact=True).first.click()
-        # 검색
-        await page.get_by_text("검색", exact=True).first.click()
-        await shot("07_search")
+        await shot("09_guru_followed")
+
+        await page.get_by_label("뒤로").click()
+        await page.get_by_label("탭: 검색").click()
+        await shot("10_search")
         inp = page.get_by_label("종목 검색")
         await inp.fill("NVDA")
         await inp.press("Enter")
-        await shot("08_search_results")
+        await shot("11_search_results")
         await page.get_by_text("NVIDIA", exact=False).first.click()
-        await shot("09_stock")
-        await page.get_by_text("‹ 뒤로", exact=True).first.click()
-        # 설정
-        await page.get_by_text("설정", exact=True).first.click()
-        await shot("10_settings")
-        await page.mouse.wheel(0, 600)
-        await shot("11_settings_scroll")
-        # 무료 검색 한도 → Pro 모달 (두 번 더 검색)
-        await page.get_by_text("검색", exact=True).first.click()
-        for q in ("AAPL", "MSFT", "TSLA"):
+        await shot("12_stock")
+        await page.mouse.wheel(0, 560)
+        await shot("13_stock_scroll")
+        await page.get_by_label("뒤로").click()
+
+        await page.get_by_label("탭: 설정").click()
+        await shot("14_settings")
+        await page.mouse.move(195, 500)
+        await page.mouse.wheel(0, 700)
+        await shot("15_settings_scroll")
+
+        # 무료 검색 한도 → Pro 모달 (NVDA로 1회 사용, 두 번 더 검색)
+        await page.get_by_label("탭: 검색").click()
+        for q in ("AAPL", "MSFT"):
             i = page.get_by_label("종목 검색")
             await i.fill(q)
             await i.press("Enter")
-            await page.wait_for_timeout(400)
-        await shot("12_pro_modal")
+            await page.wait_for_timeout(700)
+        await page.wait_for_timeout(700)
+        await shot("16_pro_modal")
+
         print("console errors:", len(errs))
-        for e in errs[:5]:
-            print("  ", e[:200])
+        for e in errs[:8]:
+            print("  ", e[:300])
         await b.close()
 
 

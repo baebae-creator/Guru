@@ -8,13 +8,15 @@
 
 ## 화면
 
-| 레이더(홈) | 구루 랭킹 |
+| 홈(레이더) | 구루 랭킹 |
 | --- | --- |
-| ![레이더](docs/screens/radar.png) | ![랭킹](docs/screens/ranking.png) |
+| ![홈](docs/screens/radar.png) | ![랭킹](docs/screens/ranking.png) |
 | 구루 상세 | 종목 상세 |
 | ![구루](docs/screens/guru.png) | ![종목](docs/screens/stock.png) |
-| 종목 검색 | Pro 안내 |
-| ![검색](docs/screens/search.png) | ![Pro](docs/screens/pro.png) |
+| 종목 검색 | 설정·알림 |
+| ![검색](docs/screens/search.png) | ![설정](docs/screens/settings.png) |
+| Pro 안내 | 구루 보유 상위 |
+| ![Pro](docs/screens/pro.png) | ![보유](docs/screens/guru_top.png) |
 
 설계(QA)용 스크린샷은 `shots/`에 있고, `scripts/shoot.py`로 다시 만들 수 있습니다
 (웹 번들을 로컬에서 띄우고 Playwright로 화면을 캡처합니다).
@@ -73,13 +75,15 @@ User-Agent에 연락처 포함).
 
 ## 디자인
 
-경제신문·프라이빗뱅크 보고서 톤. 토큰은 `app/src/theme.ts`에 모여 있습니다.
+모던 다크 핀테크 톤(Fey · Kinfo · Stockcircle · Rafa 등 레퍼런스 7장). 토큰은 `app/src/theme.ts`에 모여 있습니다.
 
-- 배경 `#F7F5F0`, 본문 `#111317`, 강조 `#13294B`, 랭킹 숫자 `#9C7A3C`
-- 제목·수익률 숫자는 명조체(Noto Serif KR 서브셋 `app/assets/fonts/`), 본문은 시스템 고딕
-- 모서리 2px 각진 버튼, 1px 가는 구분선, 둥근 카드·알약 없음
-- 하단 탭은 아이콘 없이 글자만 + 선택 탭 위 2px 남색 선, 검색창은 밑줄 하나
-- 구루 초상은 퍼블리시티권을 피해 **모노그램 + 펀드명** 판화풍 블록으로 처리
+- 배경 `#0B0D12`, 카드 `#141720`~`#1A1E29`, 얇은 보더 `rgba(255,255,255,0.08)`
+- 본문 `#F5F7FA`, 보조 `#8B93A7` / 상승·매수 `#22C55E`, 하락·매도 `#EF4444`, 포인트 `#F59E0B`
+- 시스템 산세리프 + `tabular-nums` 숫자(명조체 550KB 폰트 번들은 제거)
+- 둥근 카드(14~16px)·알약 뱃지(999px), 원형 이니셜 아바타·섹터색 티커 배지
+- 사이드 도넛 차트와 분기 자금 흐름 막대는 `react-native-svg`로 그립니다(`src/components/Charts.tsx`)
+- 하단 아이콘 4탭(홈·랭킹·검색·설정), 웹/앱 모두 같은 화면
+- 구루 초상은 퍼블리시티권을 피해 **영문 이니셜 원형(WB, JS)** 으로 처리
 
 ## 데이터 주의
 
@@ -93,13 +97,13 @@ User-Agent에 연락처 포함).
 
 ```
 app/                 Expo + TypeScript 앱
-  App.tsx            화면 전환·탭바·폰트 로딩
-  src/theme.ts       디자인 토큰
+  App.tsx            화면 전환·아이콘 탭바
+  src/theme.ts       디자인 토큰(다크 팔레트·타이포·섹터 색)
   src/store.tsx      Pro·팔로우·검색 한도 상태(AsyncStorage)
   src/lib/pro.ts     인앱결제 연결 지점(모의 구현)
-  src/components/    공통 UI, Pro 모달
+  src/components/    공통 UI, 아이콘, 차트, Pro 모달
   src/screens/       레이더·랭킹·구루·검색·종목·설정
-  src/data/          gurus_13f.json + 조회/포맷 유틸
+  src/data/          gurus_13f.json + 섹터 분류/조회·포맷 유틸
 scripts/
   fetch_sec_13f.py   SEC EDGAR 13F/13D 수집·파싱
   shoot.py           웹 번들 스크린샷(디자인 QA)

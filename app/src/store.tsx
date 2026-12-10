@@ -50,6 +50,7 @@ interface Store extends Persisted {
   toggleFollow: (id: string) => 'followed' | 'unfollowed' | 'limit';
   isFollowing: (id: string) => boolean;
   submitSearch: (q: string) => 'ok' | 'limit';
+  removeRecent: (q: string) => void;
   toggleWatch: (cusip: string) => void;
   isWatched: (cusip: string) => boolean;
   setNotif: (k: keyof NotifSettings, v: boolean) => void;
@@ -125,6 +126,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [state.pro, state.searchDate, state.searchCount],
   );
 
+  const removeRecent = useCallback(
+    (q: string) => setState((s) => ({ ...s, recent: s.recent.filter((r) => r !== q) })),
+    [],
+  );
+
   const toggleWatch = useCallback(
     (cusip: string) =>
       setState((s) => ({
@@ -155,6 +161,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toggleFollow,
       isFollowing: (id: string) => state.follows.includes(id),
       submitSearch,
+      removeRecent,
       toggleWatch,
       isWatched: (c: string) => state.watch.includes(c),
       setNotif,
@@ -162,7 +169,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       closePro: () => setProModal(null),
       resetAll,
     };
-  }, [state, ready, proModal, setPro, toggleFollow, submitSearch, toggleWatch, setNotif, resetAll]);
+  }, [state, ready, proModal, setPro, toggleFollow, submitSearch, removeRecent, toggleWatch, setNotif, resetAll]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

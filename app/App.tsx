@@ -1,10 +1,10 @@
-import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native';
 import { ProModal } from './src/components/ProModal';
-import { C, S } from './src/theme';
+import { Icon, type IconName } from './src/components/Icon';
+import { C } from './src/theme';
 import { StoreProvider } from './src/store';
 import { isTab, type Route, type Tab } from './src/nav';
 import { RadarScreen } from './src/screens/Radar';
@@ -14,12 +14,20 @@ import { GuruScreen } from './src/screens/Guru';
 import { StockScreen } from './src/screens/Stock';
 import { SettingsScreen } from './src/screens/Settings';
 
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'radar', label: '레이더' },
-  { key: 'ranking', label: '랭킹' },
-  { key: 'search', label: '검색' },
-  { key: 'settings', label: '설정' },
+const TABS: { key: Tab; label: string; icon: IconName }[] = [
+  { key: 'radar', label: '홈', icon: 'home' },
+  { key: 'ranking', label: '랭킹', icon: 'trophy' },
+  { key: 'search', label: '검색', icon: 'search' },
+  { key: 'settings', label: '설정', icon: 'settings' },
 ];
+
+// 웹에서 모달 안의 버튼에 브라우저 기본 포커스 테두리가 생기지 않게 한다(앱은 터치 우선).
+if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('gf-style')) {
+  const el = document.createElement('style');
+  el.id = 'gf-style';
+  el.textContent = '#gf-pro-sheet :focus { outline: none !important; }';
+  document.head.appendChild(el);
+}
 
 function Shell() {
   const [route, setRoute] = useState<Route>({ name: 'radar' });
@@ -66,21 +74,28 @@ function Shell() {
   return (
     <View style={styles.page}>
       <SafeAreaView style={[styles.shell, width > 560 && styles.shellWide]}>
-        <StatusBar style="dark" />
+        <StatusBar style="light" />
         <View style={{ flex: 1 }}>{content}</View>
         {isTab(route) ? (
           <View style={styles.tabbar}>
             {TABS.map((t) => {
               const on = currentTab === t.key;
               return (
-                <Pressable key={t.key} onPress={tab(t.key)} style={styles.tab} hitSlop={4}>
-                  <View style={{ width: '100%', height: 2, backgroundColor: on ? C.navy : 'transparent', marginBottom: 9 }} />
+                <Pressable
+                  key={t.key}
+                  onPress={tab(t.key)}
+                  style={styles.tab}
+                  hitSlop={4}
+                  accessibilityLabel={`탭: ${t.label}`}
+                >
+                  <Icon name={t.icon} size={22} color={on ? C.text : C.textFaint} strokeWidth={on ? 2.1 : 1.8} />
                   <Text
                     style={{
-                      fontSize: 11.5,
-                      letterSpacing: 0.9,
+                      fontSize: 10,
+                      marginTop: 4,
+                      letterSpacing: 0.1,
                       fontWeight: on ? '700' : '500',
-                      color: on ? C.ink : C.inkFaint,
+                      color: on ? C.text : C.textFaint,
                     }}
                   >
                     {t.label}
@@ -97,11 +112,6 @@ function Shell() {
 }
 
 export default function App() {
-  const [loaded] = useFonts({
-    GuruSerif: require('./assets/fonts/GuruSerif-400.ttf'),
-    GuruSerifBold: require('./assets/fonts/GuruSerif-700.ttf'),
-  });
-  if (!loaded && Platform.OS !== 'web') return <View style={{ flex: 1, backgroundColor: C.paper }} />;
   return (
     <StoreProvider>
       <Shell />
@@ -112,23 +122,24 @@ export default function App() {
 const styles = StyleSheet.create({
   page: {
     flex: 1,
-    backgroundColor: Platform.OS === 'web' ? '#E7E2D8' : C.paper,
+    backgroundColor: Platform.OS === 'web' ? C.bgDeep : C.bg,
     alignItems: 'center',
     overflow: 'hidden',
   },
-  shell: { flex: 1, width: '100%', backgroundColor: C.paper },
+  shell: { flex: 1, width: '100%', backgroundColor: C.bg },
   shellWide: {
     maxWidth: 520,
-    borderLeftWidth: S.rule,
-    borderRightWidth: S.rule,
-    borderColor: C.rule,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: C.border,
   },
   tabbar: {
     flexDirection: 'row',
     borderTopWidth: 1,
-    borderTopColor: C.rule,
-    paddingTop: 0,
-    backgroundColor: C.paper,
+    borderTopColor: C.border,
+    backgroundColor: C.navBg,
+    paddingTop: 9,
+    paddingBottom: Platform.OS === 'web' ? 12 : 10,
   },
-  tab: { flex: 1, alignItems: 'center', paddingTop: 0, paddingBottom: 14, outlineWidth: 0 } as object,
+  tab: { flex: 1, alignItems: 'center', paddingBottom: 2, outlineWidth: 0 } as object,
 });

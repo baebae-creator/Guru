@@ -1,46 +1,103 @@
 /**
- * GuruFollow 디자인 토큰.
- * 경제신문·프라이빗뱅크 보고서 톤: 상아색 종이, 먹색 글자, 짙은 남색 강조, 금색 랭킹 숫자.
- * 둥근 알약·둥근 카드 금지. 모서리 2px, 1px 가는 구분선, 명조체 포인트.
+ * GuruFollow 디자인 토큰 — 다크 핀테크 톤.
+ * 밤색 바탕(#0B0D12) 위에 살짝 떠오른 카드(#141720), 얇은 보더, 초록·빨강·앰버 포인트.
+ * 둥근 카드(16)와 알약(999), 시스템 산세리프 + tabular 숫자. 명조체는 쓰지 않는다.
  */
 export const C = {
-  paper: '#F7F5F0',
-  paperDeep: '#EFEBE2',
-  paperLine: '#E2DCCF',
-  ink: '#111317',
-  inkSoft: '#3A3D42',
-  inkMute: 'rgba(17,19,23,0.56)',
-  inkFaint: 'rgba(17,19,23,0.40)',
-  rule: 'rgba(17,19,23,0.13)',
-  ruleStrong: 'rgba(17,19,23,0.34)',
-  navy: '#13294B',
-  navySoft: 'rgba(19,41,75,0.10)',
-  gold: '#9C7A3C',
-  white: '#FFFFFF',
-  down: '#7A3B34',
-} as const;
+  bg: '#0B0D12',
+  bgDeep: '#07080C',
+  surface: '#141720',
+  surfaceAlt: '#1A1E29',
+  surfaceHi: '#232936',
+  border: 'rgba(255,255,255,0.08)',
+  borderStrong: 'rgba(255,255,255,0.16)',
 
-/** 번들에 넣은 명조체(Noto Serif KR 서브셋) */
-export const F = {
-  serif: 'GuruSerif',
-  serifBold: 'GuruSerifBold',
+  text: '#F5F7FA',
+  textSub: '#8B93A7',
+  textFaint: '#5C6478',
+
+  green: '#22C55E',
+  greenBright: '#4ADE80',
+  greenBg: 'rgba(34,197,94,0.14)',
+  greenLine: 'rgba(34,197,94,0.45)',
+  red: '#EF4444',
+  redBright: '#F87171',
+  redBg: 'rgba(239,68,68,0.14)',
+  amber: '#F59E0B',
+  amberBg: 'rgba(245,158,11,0.14)',
+  purple: '#8B5CF6',
+  purpleBg: 'rgba(139,92,246,0.16)',
+  blue: '#3B82F6',
+  blueBg: 'rgba(59,130,246,0.16)',
+  cyan: '#06B6D4',
+  pink: '#EC4899',
+  teal: '#14B8A6',
+  lime: '#84CC16',
+  slate: '#64748B',
+
+  white: '#FFFFFF',
+  scrim: 'rgba(3,5,9,0.74)',
+  navBg: 'rgba(11,13,18,0.97)',
 } as const;
 
 export const S = {
-  screenX: 20,
-  radius: 2,
+  screenX: 18,
+  radius: 16,
+  radiusSm: 12,
+  pill: 999,
   rule: 1,
 } as const;
 
 export const T = {
-  display: { fontFamily: F.serifBold, fontSize: 30, lineHeight: 38, letterSpacing: -0.4, color: C.ink },
-  h1: { fontFamily: F.serifBold, fontSize: 23, lineHeight: 30, letterSpacing: -0.3, color: C.ink },
-  h2: { fontFamily: F.serifBold, fontSize: 17, lineHeight: 23, letterSpacing: -0.2, color: C.ink },
-  h3: { fontFamily: F.serifBold, fontSize: 15, lineHeight: 21, letterSpacing: -0.1, color: C.ink },
-  num: { fontFamily: F.serifBold, fontSize: 21, lineHeight: 25, letterSpacing: -0.3, color: C.ink },
-  numSm: { fontFamily: F.serifBold, fontSize: 16, lineHeight: 20, letterSpacing: -0.2, color: C.ink },
-  body: { fontSize: 14, lineHeight: 21, color: C.ink },
-  bodySm: { fontSize: 13, lineHeight: 19, color: C.inkSoft },
-  meta: { fontSize: 12, lineHeight: 17, color: C.inkMute },
-  micro: { fontSize: 10.5, lineHeight: 14, letterSpacing: 0.9, color: C.inkFaint },
+  display: { fontSize: 27, lineHeight: 35, letterSpacing: -0.7, fontWeight: '700' as const, color: C.text },
+  h1: { fontSize: 22, lineHeight: 28, letterSpacing: -0.4, fontWeight: '700' as const, color: C.text },
+  h2: { fontSize: 17, lineHeight: 22, letterSpacing: -0.2, fontWeight: '700' as const, color: C.text },
+  h3: { fontSize: 15, lineHeight: 20, letterSpacing: -0.1, fontWeight: '600' as const, color: C.text },
+  numLg: {
+    fontSize: 28,
+    lineHeight: 33,
+    letterSpacing: -0.6,
+    fontWeight: '700' as const,
+    color: C.text,
+    fontVariant: ['tabular-nums' as const],
+  },
+  num: {
+    fontSize: 21,
+    lineHeight: 26,
+    letterSpacing: -0.3,
+    fontWeight: '700' as const,
+    color: C.text,
+    fontVariant: ['tabular-nums' as const],
+  },
+  numSm: {
+    fontSize: 16,
+    lineHeight: 21,
+    letterSpacing: -0.2,
+    fontWeight: '700' as const,
+    color: C.text,
+    fontVariant: ['tabular-nums' as const],
+  },
+  body: { fontSize: 14, lineHeight: 21, color: C.text },
+  bodySm: { fontSize: 13, lineHeight: 19, color: C.textSub },
+  meta: { fontSize: 12, lineHeight: 17, color: C.textSub },
+  micro: { fontSize: 10.5, lineHeight: 14, letterSpacing: 1.1, fontWeight: '600' as const, color: C.textSub },
+  tag: { fontSize: 11, lineHeight: 15, fontWeight: '600' as const, color: C.textSub },
 } as const;
+
+/** 섹터 색. 도넛·범례·종목 배지가 같은 색을 쓴다. */
+export const SECTOR_COLORS: Record<string, string> = {
+  Technology: '#3B82F6',
+  Semiconductors: '#8B5CF6',
+  Financials: '#22C55E',
+  Healthcare: '#EF4444',
+  'Consumer Discretionary': '#F59E0B',
+  'Consumer Staples': '#EAB308',
+  Energy: '#F97316',
+  Industrials: '#14B8A6',
+  Communication: '#EC4899',
+  Materials: '#94A3B8',
+  'Real Estate': '#84CC16',
+  Utilities: '#06B6D4',
+  'Index / ETF': '#64748B',
+  Other: '#475569',
+};

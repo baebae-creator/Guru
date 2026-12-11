@@ -29,7 +29,7 @@ const HEADLINE: Record<string, { kicker: string; title: string; body: string }> 
     body: '구루가 사거나 팔 때, 관심 종목이 5% 넘게 오르내릴 때, 대량지분 공시가 나올 때 바로 알려 드립니다.',
   },
   general: {
-    kicker: '구루팔로우 Pro',
+    kicker: '구루픽 Pro',
     title: '구루의 매매를 놓치지 않게',
     body: '무제한 팔로우, 무제한 검색, 레이더 전체, 매수·매도·급등락 푸시, 광고 제거.',
   },

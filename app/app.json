@@ -1,15 +1,17 @@
 {
   "expo": {
-    "name": "구루팔로우",
+    "name": "구루픽",
     "slug": "gurufollow",
     "owner": "baebae-creator",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "gurufollow",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0B0D12",
     "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
       "backgroundColor": "#0B0D12"
     },
     "ios": {
@@ -26,7 +28,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "versionCode": 2
+      "versionCode": 3
     },
     "web": {
       "favicon": "./assets/favicon.png",

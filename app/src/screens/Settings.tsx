@@ -41,7 +41,7 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
           pad={16}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={[T.micro, { color: C.amber }]}>GURU FOLLOW PRO</Text>
+            <Text style={[T.micro, { color: C.amber }]}>GURU PICK PRO</Text>
             <Pill label={pro ? '사용 중' : '무료 버전'} tone={pro ? 'green' : 'neutral'} />
           </View>
           <Text style={[T.h2, { marginTop: 10 }]}>{pro ? '모든 기능이 열려 있습니다' : '구루의 매매를 놓치지 않게'}</Text>
@@ -178,7 +178,7 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
       <View style={{ paddingHorizontal: S.screenX }}>
         <SectionTitle label="면책 고지" />
         <Text style={{ fontSize: 11.5, lineHeight: 18, color: C.textSub }}>
-          구루팔로우는 미국 증권거래위원회(SEC) EDGAR에 공시된 13F-HR·13D·13G 원문을 가공해 보여 주는 정보
+          구루픽은 미국 증권거래위원회(SEC) EDGAR에 공시된 13F-HR·13D·13G 원문을 가공해 보여 주는 정보
           서비스입니다. 13F는 분기 종료 후 최대 45일 늦게 공시되며, 공매도·해외 직접투자·비상장 자산은
           포함되지 않습니다. 13F 계산 수익률은 공시된 보유 종목의 가격 변동을 금액 비중으로 가중한 추정치로,
           펀드가 실제로 낸 수익률과 다릅니다. 이 앱은 종목 추천이나 투자 자문이 아니며, 어떤 투자 결정의

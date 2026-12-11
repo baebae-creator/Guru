@@ -45,7 +45,7 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
     <ScrollView contentContainerStyle={{ paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
       <View style={styles.top}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={styles.wordmark}>GURU FOLLOW</Text>
+          <Text style={styles.wordmark}>GURU PICK</Text>
           <IconButton
             name="bell"
             onPress={() => (pro ? go({ name: 'settings' }) : openPro('alerts'))}

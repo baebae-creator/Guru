@@ -1,0 +1,7 @@
+{
+  "name": "guru-insets",
+  "version": "0.1.0",
+  "description": "GuruPick window safe-area insets reader (Android)",
+  "main": "index.ts",
+  "private": true
+}

@@ -1,12 +1,13 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as NavigationBar from 'expo-navigation-bar';
 import { ProModal } from './src/components/ProModal';
 import { Icon, type IconName } from './src/components/Icon';
 import { C } from './src/theme';
 import { StoreProvider, useStore } from './src/store';
+import { padBottomOf, padTopOf, useSafeInsets } from './src/lib/insets';
 import { configurePush } from './src/lib/push';
 import { useTranslate } from './src/lib/i18n';
 import { isTab, type Route, type Tab } from './src/nav';
@@ -34,20 +35,17 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
   document.head.appendChild(el);
 }
 
-/** 인셋이 0으로 보고되는 예외(웹·측정 전 첫 프레임)에서도 상태바에 붙지 않게 두는 최소 여백. */
-const MIN_TOP = 12;
-
 function Shell() {
   const [route, setRoute] = useState<Route>({ name: 'radar' });
   const [stack, setStack] = useState<Route[]>([]);
   const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const { lang } = useStore();
+  const { lang, onboarded, finishOnboarding } = useStore();
   const t = useTranslate(lang);
 
-  // 인셋이 0으로 보고되는 예외(웹·측정 전 첫 프레임)에서도 헤더가 상태바에 붙지 않게 최소값을 둔다.
-  const padTop = Platform.OS === 'web' ? 0 : Math.max(insets.top, MIN_TOP);
-  const padBottom = Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 10);
+  // 상단 = 상태바·컷아웃, 하단 = 내비게이션 바(3버튼·제스처). 회전·키보드·멀티윈도우에서 다시 잰다.
+  const insets = useSafeInsets();
+  const padTop = padTopOf(insets.top);
+  const padBottom = padBottomOf(insets.bottom);
 
   const go = useCallback(
     (r: Route) => {
@@ -93,11 +91,26 @@ function Shell() {
 
   const currentTab: Tab = isTab(route) ? route.name : stack.length && isTab(stack[0]) ? stack[0].name : 'radar';
 
+  // 첫 실행 온보딩 — 본 화면과 같은 셸 안에서 그린다(온보딩이 자기 상·하단 여백을 잡는다).
+  if (!onboarded) {
+    return (
+      <View style={styles.page}>
+        <View style={[styles.shell, width > 560 && styles.shellWide]}>
+          <StatusBar style="light" />
+          <Onboarding lang={lang} onDone={finishOnboarding} />
+          {/* 온보딩 내용이 상태바 시계·아이콘 위로 비치지 않게 막는 띠 */}
+          <View pointerEvents="none" style={[styles.statusBackdrop, { height: padTop }]} />
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.page}>
       <View style={[styles.shell, width > 560 && styles.shellWide, { paddingTop: padTop }]}>
         <StatusBar style="light" />
-        <View style={{ flex: 1 }}>{content}</View>
+        {/* 탭 화면은 아래 탭바가 하단 여백을 맡고, 밀려 올라온 화면은 여기서 확보한다. */}
+        <View style={{ flex: 1, paddingBottom: isTab(route) ? 0 : padBottom }}>{content}</View>
         {isTab(route) ? (
           <View style={[styles.tabbar, { paddingBottom: padBottom }]}>
             {TAB_KEYS.map((item) => {
@@ -129,6 +142,8 @@ function Shell() {
           </View>
         ) : null}
         <ProModal />
+        {/* 스크롤한 내용이 상태바 시계·아이콘 위로 비치지 않게 막는 띠 */}
+        <View pointerEvents="none" style={[styles.statusBackdrop, { height: padTop }]} />
       </View>
     </View>
   );
@@ -136,9 +151,8 @@ function Shell() {
 
 /** 첫 실행 온보딩 → (완료 직후) Pro 안내 1회. 저장된 기기는 바로 본 화면으로 간다. */
 function Gate() {
-  const { ready, onboarded, lang, finishOnboarding } = useStore();
+  const { ready } = useStore();
   if (!ready) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
-  if (!onboarded) return <Onboarding lang={lang} onDone={finishOnboarding} />;
   return <Shell />;
 }
 
@@ -188,6 +202,15 @@ const styles = StyleSheet.create({
     borderTopColor: C.border,
     backgroundColor: C.navBg,
     paddingTop: 9,
+  },
+  /** 상태바 뒤를 덮는 불투명 띠 — 스크롤 내용이 시계·배터리 위로 올라오지 않는다. */
+  statusBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: C.bg,
+    zIndex: 20,
   },
   tab: { flex: 1, alignItems: 'center', paddingBottom: 2, outlineWidth: 0 } as object,
 });

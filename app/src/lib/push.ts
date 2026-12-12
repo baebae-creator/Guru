@@ -236,7 +236,7 @@ export function pushStateLabel(state: PushState | null): string {
     case 'unsupported':
       return '웹에서는 푸시를 받지 않습니다';
     case 'local':
-      if (state.reason === 'denied') return '알림 권한이 꺼져 있습니다';
+      if (state.reason === 'denied') return '알림 권한이 꺼져 있습니다 (폰 설정 > 알림)';
       if (state.reason === 'no-token') return '푸시 토큰을 받지 못했습니다 (EAS 연결 필요)';
       return '이 기기에만 저장됨 (서버 미연결)';
     case 'error':

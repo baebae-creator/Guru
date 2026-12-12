@@ -122,6 +122,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [proModal, setProModal] = useState<ProReason | null>(null);
   const [pushState, setPushState] = useState<PushState | null>(null);
   const hydrated = useRef(false);
+  /** 첫 실행 권한 팝업을 한 번만 띄우기 위한 가드(저장값과 별개로 이 세션에서 중복 방지). */
+  const askedRef = useRef(false);
 
   useEffect(() => {
     (async () => {
@@ -184,11 +186,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * 한 번만 묻고(pushAsked), 거절했으면 설정 탭의 토글로 다시 시도할 수 있다.
    */
   useEffect(() => {
-    if (!ready || state.pushAsked) return;
+    if (!ready || state.pushAsked || askedRef.current) return;
     setState((s) => ({ ...s, pushAsked: true }));
     // 첫 프레임이 그려진 뒤에 시스템 권한 팝업을 띄운다(앱이 빈 화면일 때 묻지 않게).
-    const t = setTimeout(() => void enablePush(), 500);
-    return () => clearTimeout(t);
+    // ⚠ 이 effect 는 state 를 바꾸므로 곧바로 다시 불린다. 타이머를 cleanup 에서 지우면
+    //   팝업이 뜨기 전에 취소되므로 정리 함수를 두지 않고 ref 로 한 번만 실행되게 막는다.
+    askedRef.current = true;
+    setTimeout(() => void enablePush(), 500);
   }, [ready, state.pushAsked, enablePush]);
 
   const toggleFollow = useCallback(

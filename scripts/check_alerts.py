@@ -11,6 +11,9 @@ GuruFollow — 푸시 알림 워커
   3) 구독자들의 관심 종목 티커를 Yahoo Finance 에서 조회해
      전일 종가 대비 ±5% 이상이면 → `alert_price_move`
   4) Expo Push API 로 발송하고 `sent_alerts` 에 기록해 같은 공시·같은 날 중복 발송을 막는다.
+  5) 알림 타이밍(KST): 00:00~08:00 에 뜬 구루 매수·매도 공시는 `alert_queue` 에 쌓아 두었다가
+     08시대 한 번의 '모닝 요약'으로 보낸다. ±5% 급등락·13D/13G 는 방해금지 시간에도 즉시 보낸다.
+     (같은 규칙이 functions/check-alerts/index.ts 에도 있으니 한쪽을 고치면 다른 쪽도 같이 고칠 것)
 
 환경변수
   SUPABASE_URL               예: https://xxxx.supabase.co
@@ -53,6 +56,13 @@ PRICE_THRESHOLD = 5.0      # 관심 종목 급등락 기준(%)
 FILING_WINDOW_DAYS = 5     # 새 13F 를 '새 공시'로 볼 기간
 BULK_WINDOW_DAYS = 3       # 13D/13G 를 '새 공시'로 볼 기간
 KEEP_SENT_DAYS = 30        # 중복 방지 기록 보관 기간
+
+# 알림 타이밍(한국 시간)
+KST = timezone(timedelta(hours=9))
+DIGEST_HOUR = 8            # 모닝 요약 발송 시간대(08:00~08:59)
+DIGEST_CATCHUP_HOUR = 9    # 08시대 실행이 실패했을 때 한 번 더
+QUIET_END_HOUR = 8         # 방해금지 종료(이 시간 전까지는 묶는다)
+OVERNIGHT_HOURS = 14       # 밤사이 즉시 알림을 세는 구간
 
 
 # ---------------------------------------------------------------------------
@@ -131,6 +141,52 @@ class Supabase:
             method="DELETE",
             headers=self._headers("return=minimal"),
         )
+
+    # ---- 모닝 요약 대기열 ----
+    def queue_alerts(self, rows: list[dict]) -> None:
+        if not rows:
+            return
+        http_json(
+            f"{self.url}/rest/v1/alert_queue?on_conflict=device_id,alert_key",
+            method="POST",
+            body=rows,
+            headers=self._headers("resolution=ignore-duplicates,return=minimal"),
+        )
+
+    def load_queue(self, device_id: str) -> list[dict]:
+        since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+        rows = http_json(
+            f"{self.url}/rest/v1/alert_queue?select=id,kind,title,body"
+            f"&device_id=eq.{urllib.parse.quote(device_id)}"
+            f"&created_at=gte.{urllib.parse.quote(since)}"
+            "&order=created_at.asc&limit=50",
+            headers=self._headers(),
+        )
+        return rows or []
+
+    def clear_queue(self, device_id: str, ids: list[int]) -> None:
+        if not ids:
+            return
+        joined = ",".join(str(int(i)) for i in ids)
+        http_json(
+            f"{self.url}/rest/v1/alert_queue?device_id=eq.{urllib.parse.quote(device_id)}&id=in.({joined})",
+            method="DELETE",
+            headers=self._headers("return=minimal"),
+        )
+
+    def overnight_counts(self, device_id: str) -> dict[str, int]:
+        since = (datetime.now(timezone.utc) - timedelta(hours=OVERNIGHT_HOURS)).isoformat()
+        rows = http_json(
+            f"{self.url}/rest/v1/sent_alerts?select=kind"
+            f"&device_id=eq.{urllib.parse.quote(device_id)}"
+            f"&sent_at=gte.{urllib.parse.quote(since)}"
+            "&kind=in.(guru_buy,guru_sell,price_move,bulk_filing)",
+            headers=self._headers(),
+        ) or []
+        out: dict[str, int] = {}
+        for r in rows:
+            out[r["kind"]] = out.get(r["kind"], 0) + 1
+        return out
 
 
 # ---------------------------------------------------------------------------
@@ -303,6 +359,38 @@ def price_message(q: dict) -> dict:
 # ---------------------------------------------------------------------------
 # 발송
 # ---------------------------------------------------------------------------
+KIND_KO = {"guru_buy": "구루 매수", "guru_sell": "구루 매도", "price_move": "급등락", "bulk_filing": "대량지분"}
+
+
+def kst_now(now: datetime | None = None) -> datetime:
+    """지금 한국 시간."""
+    return (now or datetime.now(timezone.utc)).astimezone(KST)
+
+
+def in_quiet_hours(now: datetime | None = None) -> bool:
+    """방해금지 시간(00:00~08:00 KST)인지."""
+    return kst_now(now).hour < QUIET_END_HOUR
+
+
+def should_hold(kind: str, quiet_hours: bool, quiet: bool) -> bool:
+    """밤에 뜬 알림을 아침 모닝 요약으로 미룰지(구루 매수·매도만, 방해금지 켠 구독자만)."""
+    if not quiet or not quiet_hours:
+        return False
+    return kind in ("guru_buy", "guru_sell")
+
+
+def digest_content(items: list[dict], counts: dict[str, int]) -> tuple[str, str] | None:
+    """모닝 요약 한 통의 (제목, 본문). 보낼 게 없으면 None."""
+    if items:
+        n = len(items)
+        names = " · ".join(i["title"] for i in items[:3])
+        return (f"모닝 요약 · 밤사이 {n}건", f"{names} 외 {n - 3}건" if n > 3 else names)
+    parts = [f"{KIND_KO.get(k, k)} {v}건" for k, v in counts.items() if v > 0]
+    if not parts:
+        return None
+    return ("모닝 요약", f"밤사이 {' · '.join(parts)}이 있었어요. 앱에서 확인해 보세요.")
+
+
 def allowed(sub: dict, alert: dict) -> bool:
     if not sub.get(alert["flag"], True):
         return False
@@ -339,6 +427,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="발송·기록 없이 출력만")
     ap.add_argument("--only", choices=["all", "filings", "price"], default="all")
+    ap.add_argument("--digest", action="store_true", help="시각과 상관없이 모닝 요약을 한 번 만든다(시험용)")
     ap.add_argument("--watch", default="", help="관심 종목 티커(쉼표). Supabase 없이 시험할 때")
     ap.add_argument("--guru", default="", help="구루 id(쉼표). Supabase 없이 시험할 때")
     args = ap.parse_args()
@@ -475,6 +564,8 @@ def main() -> int:
     # ---- 구독자별 메시지 만들기(중복 방지 키 확인) ----
     messages: list[dict] = []
     marks: list[dict] = []
+    queued: list[dict] = []
+    quiet = in_quiet_hours()
     for job in jobs:
         for sub in job["followers"]:
             if not allowed(sub, job):
@@ -483,6 +574,17 @@ def main() -> int:
             if dkey in seen:
                 continue
             seen.add(dkey)
+            # 밤(00:00~08:00 KST)에 뜬 구루 매수·매도 공시는 모닝 요약으로 모은다.
+            # 급등락·13D/13G 는 방해금지 시간에도 즉시 보낸다.
+            if should_hold(job["kind"], sub.get("alert_quiet_hours", True), quiet):
+                queued.append(dict(
+                    device_id=sub["device_id"], alert_key=dkey, kind=job["kind"],
+                    title=job["title"], body=job["body"], data=job.get("data"),
+                ))
+                marks.append(dict(alert_key=dkey, kind=job["kind"], subject=job.get("subject"),
+                                  device_id=sub["device_id"]))
+                print(f"  ⏳ {sub['device_id'][:14]}… {job['title']} → 모닝 요약 대기열", flush=True)
+                continue
             token = sub.get("expo_push_token")
             if token:
                 messages.append({
@@ -497,18 +599,23 @@ def main() -> int:
                               device_id=sub["device_id"]))
             print(f"  → {sub['device_id'][:14]}… {job['title']} | {job['body']}", flush=True)
 
-    if not messages:
-        print("새 알림 없음", flush=True)
-        if marks and live:
-            supa.mark_sent(marks)
-        return 0
-
     if not live:
+        if queued:
+            print(f"[dry-run] 대기열 행 {len(queued)}건(모닝 요약으로 묶임)", flush=True)
         print(f"[dry-run] {len(messages)}건 발송 예정 (발송·기록 안 함)", flush=True)
         return 0
 
-    tickets = send_expo(messages)
-    print(f"발송 {len(messages)}건 / 티켓 {len(tickets)}개", flush=True)
+    # 대기열은 발송과 별개로 먼저 쌓아 둔다(발송이 실패해도 아침에 모아 보낸다).
+    if queued:
+        try:
+            supa.queue_alerts(queued)
+        except Exception as e:  # noqa: BLE001
+            print(f"  ! 대기열 저장 실패: {e}", flush=True)
+
+    # ---- 발송(즉시 알림) ----
+    tickets = send_expo(messages) if messages else []
+    if messages:
+        print(f"발송 {len(messages)}건 / 티켓 {len(tickets)}개", flush=True)
 
     # 만료된 기기 토큰 정리
     dead = set()
@@ -524,8 +631,65 @@ def main() -> int:
                 supa.delete_device(sub["device_id"])
         marks = [m for m in marks if m["device_id"] not in dead_devices]
 
+    # ---- 모닝 요약(08시대, 08시대 실행이 실패했으면 09시대에 한 번 더) ----
+    clock = kst_now()
+    digest_window = clock.hour in (DIGEST_HOUR, DIGEST_CATCHUP_HOUR) or args.digest
+    digests = 0
+    flushed = 0
+    if args.only != "price" and digest_window:
+        for sub in subs:
+            token = sub.get("expo_push_token")
+            if not token:
+                continue
+
+            # 모닝 요약을 끈 구독자: 08:00 이 되면 기다린 알림을 하나씩 풀어 보낸다.
+            if not sub.get("alert_morning_digest", True):
+                items = supa.load_queue(sub["device_id"])
+                if not items:
+                    continue
+                batch = [{"to": token, "title": i["title"], "body": i["body"],
+                          "sound": "default", "data": {"type": i["kind"]}, "channelId": "alerts"}
+                         for i in items]
+                tk = send_expo(batch)
+                ok_ids = []
+                for it, t in zip(items, tk):
+                    if (t or {}).get("status") == "ok":
+                        ok_ids.append(it["id"])
+                if ok_ids:
+                    flushed += len(ok_ids)
+                    supa.clear_queue(sub["device_id"], ok_ids)
+                continue
+
+            key = f"digest:{sub['device_id']}:{clock.date().isoformat()}"
+            if key in seen:
+                continue
+            try:
+                items = supa.load_queue(sub["device_id"])
+                counts = {} if items else supa.overnight_counts(sub["device_id"])
+            except Exception as e:  # noqa: BLE001
+                print(f"  ! 모닝 요약 준비 실패 {sub['device_id'][:14]}…: {e}", flush=True)
+                continue
+            content = digest_content(items, counts)
+            if not content:
+                # 아무 일도 없었으면 빈 알림을 보내지 않고, 오늘은 다시 시도하지 않는다.
+                seen.add(key)
+                marks.append(dict(alert_key=key, kind="digest_empty", subject=None, device_id=sub["device_id"]))
+                continue
+            title, body = content
+            tk = send_expo([{"to": token, "title": title, "body": body,
+                             "sound": "default", "data": {"type": "digest"}, "channelId": "alerts"}])
+            t = tk[0] if tk else {}
+            if (t or {}).get("status") != "ok":
+                print(f"  ! 모닝 요약 발송 실패: {str(t)[:160]}", flush=True)
+                continue
+            digests += 1
+            marks.append(dict(alert_key=key, kind="digest", subject=None, device_id=sub["device_id"]))
+            supa.clear_queue(sub["device_id"], [i["id"] for i in items])
+            print(f"  ☀️ {sub['device_id'][:14]}… {title} | {body}", flush=True)
+
     supa.mark_sent(marks)
-    print(json.dumps({"sent": len(messages), "dead_tokens": len(dead)}, ensure_ascii=False), flush=True)
+    print(json.dumps({"sent": len(messages), "queued": len(queued), "digests": digests,
+                      "flushed": flushed, "dead_tokens": len(dead)}, ensure_ascii=False), flush=True)
     return 0
 
 

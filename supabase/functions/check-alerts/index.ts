@@ -229,7 +229,7 @@ export function shouldHold(kind: Alert["kind"], quietHours: boolean, quiet: bool
 /** 기다리던 알림을 대기열에 쌓는다(같은 기기·같은 알림 키는 한 번만). */
 async function queueAlerts(rows: QueuedAlert[]) {
   if (!rows.length || !SUPABASE_URL || !SERVICE_KEY) return;
-  await jfetch(`${SUPABASE_URL}/rest/v1/alert_queue`, {
+  await jfetch(`${SUPABASE_URL}/rest/v1/alert_queue?on_conflict=device_id,alert_key`, {
     method: "POST",
     headers: { ...supaHeaders("resolution=ignore-duplicates,return=minimal"), "Content-Type": "application/json" },
     body: JSON.stringify(rows),

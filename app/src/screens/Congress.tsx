@@ -135,7 +135,7 @@ export function CongressScreen({ id, lang, go, back }: { id: string; lang: Lang;
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
             <PartyBadge code={p.code} color={p.color} />
             <Text style={{ fontSize: 11.5, color: C.textSub }}>
-              {m.chamber === 'Senate' ? 'U.S. Senate' : 'U.S. House'} · {m.chamberState}
+              {m.chamber === 'Senate' ? t('congress.senate') : t('congress.house')} · {m.chamberState}
             </Text>
             <Pill label={t('congress.badge')} tone="purple" />
           </View>

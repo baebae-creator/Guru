@@ -96,12 +96,15 @@ export function CongressMemberRow({
   lang,
   onPress,
   rule,
+  badge = false,
 }: {
   member: CongressMember;
   rank?: number;
   lang: Lang;
   onPress: () => void;
   rule?: boolean;
+  /** 목록 전체가 의회일 때는 배지를 빼서 이름 자리를 넓힌다. */
+  badge?: boolean;
 }) {
   const t = useTranslate(lang);
   const p = partyOf(member);
@@ -124,10 +127,11 @@ export function CongressMemberRow({
               {name}
             </Text>
             <PartyBadge code={p.code} color={p.color} />
-            <Pill label={t('congress.badge')} tone="purple" />
+            {badge ? <Pill label={t('congress.badge')} tone="purple" /> : null}
           </View>
           <Text style={[T.meta, { fontSize: 11, marginTop: 2 }]} numberOfLines={1}>
-            {member.chamber === 'Senate' ? 'Senate' : 'House'} · {member.chamberState} · {t('congress.trades', { n: member.trades })}
+            {member.chamber === 'Senate' ? t('congress.senate') : t('congress.house')} · {member.chamberState} ·{' '}
+            {t('congress.trades', { n: member.trades })}
           </Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>

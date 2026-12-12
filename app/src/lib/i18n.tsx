@@ -305,6 +305,8 @@ const EN = {
   'congress.empty': 'No trades parsed for this member yet.',
   'congress.notFound': 'Member not found.',
   'congress.badge': 'CONGRESS',
+  'congress.house': 'House',
+  'congress.senate': 'Senate',
   'congress.holdings': '{n} funds also hold this',
   'congress.disclaimer':
     'Members of Congress must disclose securities transactions over $1,000 within 45 days under the STOCK Act. Amounts are disclosed only in ranges. This is public filing data, not investment advice.',
@@ -726,6 +728,8 @@ const KO: Record<Key, string> = {
   'congress.empty': '이 의원의 거래를 아직 읽지 못했습니다.',
   'congress.notFound': '의원 정보를 찾지 못했습니다.',
   'congress.badge': 'CONGRESS',
+  'congress.house': '하원',
+  'congress.senate': '상원',
   'congress.holdings': '{n}개 펀드도 보유',
   'congress.disclaimer':
     '미국 의원은 STOCK Act에 따라 1,000달러를 넘는 증권 거래를 45일 안에 공시해야 합니다. 금액은 구간으로만 공개됩니다. 공개 공시 데이터이며 투자 권유가 아닙니다.',

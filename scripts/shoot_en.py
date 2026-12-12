@@ -145,7 +145,7 @@ async def main():
         await page.get_by_label('뒤로').first.click()
         await page.wait_for_timeout(500)
         await page.get_by_label('탭: 랭킹').click()
-        await page.get_by_text('의회 29', exact=False).first.click()
+        await page.get_by_label('의회 29').click()
         await page.wait_for_timeout(600)
         await shot('ko_ranking_congress')
 

@@ -228,18 +228,41 @@ export async function removeSubscription(): Promise<void> {
   }
 }
 
-export function pushStateLabel(state: PushState | null): string {
-  if (!state) return '확인 중…';
+const PUSH_LABEL: Record<'ko' | 'en', Record<string, string>> = {
+  ko: {
+    checking: '확인 중…',
+    synced: '이 기기 푸시 등록됨',
+    unsupported: '웹에서는 푸시를 받지 않습니다',
+    denied: '알림 권한이 꺼져 있습니다 (폰 설정 > 알림)',
+    noToken: '푸시 토큰을 받지 못했습니다 (EAS 연결 필요)',
+    local: '이 기기에만 저장됨 (서버 미연결)',
+    error: '서버 동기화 실패',
+  },
+  en: {
+    checking: 'Checking…',
+    synced: 'Push registered for this device',
+    unsupported: 'Web builds do not receive push',
+    denied: 'Notifications are off (phone Settings > Notifications)',
+    noToken: 'No push token yet (EAS project needed)',
+    local: 'Saved on this device only (no server)',
+    error: 'Server sync failed',
+  },
+};
+
+/** 설정 화면의 푸시 상태 문구. 언어에 맞춰 돌려준다. */
+export function pushStateLabel(state: PushState | null, lang: 'ko' | 'en' = 'ko'): string {
+  const d = PUSH_LABEL[lang] ?? PUSH_LABEL.ko;
+  if (!state) return d.checking;
   switch (state.kind) {
     case 'synced':
-      return '이 기기 푸시 등록됨';
+      return d.synced;
     case 'unsupported':
-      return '웹에서는 푸시를 받지 않습니다';
+      return d.unsupported;
     case 'local':
-      if (state.reason === 'denied') return '알림 권한이 꺼져 있습니다 (폰 설정 > 알림)';
-      if (state.reason === 'no-token') return '푸시 토큰을 받지 못했습니다 (EAS 연결 필요)';
-      return '이 기기에만 저장됨 (서버 미연결)';
+      if (state.reason === 'denied') return d.denied;
+      if (state.reason === 'no-token') return d.noToken;
+      return d.local;
     case 'error':
-      return '서버 동기화 실패';
+      return d.error;
   }
 }

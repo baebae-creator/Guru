@@ -20,6 +20,7 @@ export function CongressTradeRow({
   onPressMember,
   onPressStock,
   rule,
+  showMember = true,
 }: {
   trade: CongressTrade;
   member?: CongressMember;
@@ -27,6 +28,8 @@ export function CongressTradeRow({
   onPressMember?: () => void;
   onPressStock?: () => void;
   rule?: boolean;
+  /** 의원 상세처럼 이미 의원이 정해진 화면에서는 이름 대신 자산명을 크게 보여 준다. */
+  showMember?: boolean;
 }) {
   const t = useTranslate(lang);
   const kind = assetKind(trade);
@@ -46,19 +49,19 @@ export function CongressTradeRow({
           <View style={{ flex: 1, marginLeft: 10, marginRight: 8 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
               <Text style={[T.h3, { fontSize: 13.5, flexShrink: 1 }]} numberOfLines={1}>
-                {name}
+                {showMember ? name : trade.t ?? trade.a}
               </Text>
-              {p ? <PartyBadge code={p.code} color={p.color} /> : null}
-              {member ? (
+              {showMember && p ? <PartyBadge code={p.code} color={p.color} /> : null}
+              {showMember && member ? (
                 <Text style={{ fontSize: 10, color: C.textFaint }} numberOfLines={1}>
                   {member.chamberState}
                 </Text>
               ) : null}
             </View>
             <Text style={[T.meta, { fontSize: 10.5, marginTop: 2 }]} numberOfLines={1}>
-              {trade.t ? `${trade.t} · ` : ''}
+              {showMember && trade.t ? `${trade.t} · ` : ''}
               {trade.a}
-              {kindLabel && !trade.t ? ` · ${kindLabel}` : ''}
+              {kindLabel ? ` · ${kindLabel}` : ''}
             </Text>
           </View>
         </Pressable>

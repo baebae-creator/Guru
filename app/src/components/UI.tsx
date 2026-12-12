@@ -107,18 +107,20 @@ export function Pill({
   );
 }
 
-const CHANGE: Record<string, { label: string; tone: Tone }> = {
-  new: { label: '신규', tone: 'green' },
-  increase: { label: '확대', tone: 'green' },
-  decrease: { label: '축소', tone: 'red' },
-  unchanged: { label: '유지', tone: 'neutral' },
-  sold: { label: '전량 매도', tone: 'red' },
+const CHANGE: Record<string, { key: string; tone: Tone }> = {
+  new: { key: 'change.new', tone: 'green' },
+  increase: { key: 'change.increase', tone: 'green' },
+  decrease: { key: 'change.decrease', tone: 'red' },
+  unchanged: { key: 'change.unchanged', tone: 'neutral' },
+  sold: { key: 'change.sold', tone: 'red' },
 };
 
 export function ChangeBadge({ change, delta }: { change: string; delta?: number | null }) {
+  const { lang } = useStore();
+  const t = useTranslate(lang);
   const m = CHANGE[change] ?? CHANGE.unchanged;
   const d = change === 'unchanged' || change === 'sold' ? '' : deltaText(delta);
-  return <Pill label={`${m.label}${d}`} tone={m.tone} />;
+  return <Pill label={`${t(m.key)}${d}`} tone={m.tone} />;
 }
 
 const AVATAR_COLORS = ['#3B82F6', '#8B5CF6', '#22C55E', '#F59E0B', '#EC4899', '#06B6D4', '#14B8A6', '#F97316'];
@@ -453,6 +455,8 @@ export function Empty({ title, body }: { title: string; body?: string }) {
 
 /** 13F 공시 지연·투자권유 아님 고지. 모든 화면 하단에 들어간다. */
 export function Disclaimer({ tight }: { tight?: boolean }) {
+  const { lang } = useStore();
+  const t = useTranslate(lang);
   return (
     <Text
       style={{
@@ -464,8 +468,7 @@ export function Disclaimer({ tight }: { tight?: boolean }) {
         paddingBottom: 16,
       }}
     >
-      SEC 공시 데이터 기반 정보 제공이며 투자 권유가 아닙니다. 13F는 분기말 보유 내역으로 최대 45일 늦을 수
-      있고, 공매도·해외 직접투자·비상장 자산은 포함되지 않습니다.
+      {t('disclaimer.short')}
     </Text>
   );
 }

@@ -206,6 +206,7 @@ export function CongressScreen({ id, lang, go, back }: { id: string; lang: Lang;
                 key={`${tr.d}-${tr.t ?? tr.a}-${tr.lo}-${i}`}
                 trade={tr}
                 member={m}
+                showMember={false}
                 lang={lang}
                 rule={i > 0}
                 onPressStock={() => tr.t && go({ name: 'stock', symbol: tr.t ?? undefined, label: tr.a })}
@@ -216,8 +217,7 @@ export function CongressScreen({ id, lang, go, back }: { id: string; lang: Lang;
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 }}>
           <Icon name="arrowUpRight" size={12} color={C.textFaint} />
           <Text style={{ fontSize: 10.5, color: C.textFaint }}>
-            {assetKindLabel(trades[0], lang) ? `${assetKindLabel(trades[0], lang)} · ` : ''}
-            {t('congress.source')}: {m.chamber === 'Senate' ? 'efdsearch.senate.gov' : 'disclosures-clerk.house.gov'}
+            {t('congress.source')} · {m.chamber === 'Senate' ? 'efdsearch.senate.gov' : 'disclosures-clerk.house.gov'}
           </Text>
         </View>
       </View>

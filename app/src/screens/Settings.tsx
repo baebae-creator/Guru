@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { data, latestLabel } from '../data';
 import { congress } from '../data/congress';
 import { OFFERS } from '../lib/pro';
+import { pushStateLabel } from '../lib/push';
 import { useTranslate } from '../lib/i18n';
 import {
   DIGEST_HOUR_LABEL,
@@ -20,7 +21,7 @@ import {
 import type { Route } from '../nav';
 
 export function SettingsScreen({ go }: { go: (r: Route) => void }) {
-  const { pro, proActive, trialLeft, startTrial, setPro, notif, setNotif, openPro, follows, resetAll, pushLabel, pushState, enablePush, lang, setLang } =
+  const { pro, proActive, trialLeft, startTrial, setPro, notif, setNotif, openPro, follows, resetAll, pushState, enablePush, lang, setLang } =
     useStore();
   const t = useTranslate(lang);
 
@@ -135,7 +136,7 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
             <View style={{ flex: 1, paddingRight: 14 }}>
               <Text style={[T.micro, { color: C.amber, letterSpacing: 0.6 }]}>{t('notif.status')}</Text>
               <Text style={[T.meta, { marginTop: 4, fontSize: 11.5, color: pushState?.kind === 'synced' ? C.greenBright : C.textSub }]}>
-                {pushLabel}
+                {pushStateLabel(pushState, lang)}
               </Text>
             </View>
             <Text style={{ fontSize: 12, fontWeight: '600', color: C.textSub }}>{t('notif.reconnect')}</Text>

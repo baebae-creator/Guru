@@ -3,6 +3,7 @@
 // 앱은 Yahoo Finance 를 직접 부르지 않고 이 함수를 거친다.
 //   GET ?action=chart&symbol=NVDA&range=1mo&interval=1d
 //   GET ?action=quotes&symbols=NVDA,MSTR,005930.KS
+//   GET ?action=forecast&symbol=NVDA   (월가 애널리스트 목표주가 컨센서스)
 //   GET ?action=search&q=삼성전자
 //
 // - Yahoo 는 한국어 질의를 받지 않는다("Invalid Search Query"). 그래서 한글은
@@ -29,7 +30,7 @@ const CORS: Record<string, string> = {
 };
 
 const cache = new Map<string, { at: number; data: unknown }>();
-const TTL = { chart: 30_000, quote: 30_000, search: 180_000, treasury: 600_000 };
+const TTL = { chart: 30_000, quote: 30_000, search: 180_000, treasury: 600_000, forecast: 600_000 };
 
 function cached<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
   const hit = cache.get(key);
@@ -305,6 +306,169 @@ async function quotes(symbolsRaw: string) {
   return { quotes: out };
 }
 
+
+/* ── 애널리스트 목표주가(공개 컨센서스) ────────────────────────────────
+ * 직접 매수 추천이 아니라 '공개된 목표주가의 분포'만 옮긴다.
+ *  1순위 Nasdaq 공개 컨센서스 API(키 불필요)
+ *  2순위 Yahoo quoteSummary(financialData·recommendationTrend) — crumb 쿠키가 필요해 느리고 막힐 때가 있다.
+ * 둘 다 실패하면 502 대신 {available:false, note} 를 돌려주고 화면은 '커버리지 없음'을 보여 준다.
+ */
+
+type Scenario = { key: "bear" | "base" | "bull"; price: number; upsidePct: number | null };
+
+function pctVs(price: number | null, ref: number | null): number | null {
+  if (price == null || ref == null || ref === 0) return null;
+  return Math.round(((price - ref) / ref) * 1000) / 10;
+}
+
+function scenariosOf(low: number | null, mean: number | null, high: number | null, price: number | null): Scenario[] {
+  const out: Scenario[] = [];
+  if (low != null) out.push({ key: "bear", price: low, upsidePct: pctVs(low, price) });
+  if (mean != null) out.push({ key: "base", price: mean, upsidePct: pctVs(mean, price) });
+  if (high != null) out.push({ key: "bull", price: high, upsidePct: pctVs(high, price) });
+  return out;
+}
+
+async function nasdaqTarget(symbol: string) {
+  const res = await fetch(`https://api.nasdaq.com/api/analyst/${encodeURIComponent(symbol)}/targetprice`, {
+    headers: { "User-Agent": UA, Accept: "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9" },
+    signal: AbortSignal.timeout(9_000),
+  });
+  if (!res.ok) throw new Error(`nasdaq ${res.status}`);
+  const json = await res.json();
+  const c = json?.data?.consensusOverview;
+  if (!c) throw new Error("nasdaq no consensus");
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return {
+    low: num(c.lowPriceTarget),
+    mean: num(c.priceTarget),
+    high: num(c.highPriceTarget),
+    buys: num(c.buy),
+    holds: num(c.hold),
+    sells: num(c.sell),
+    analysts: null as number | null,
+    rating: null as string | null,
+    price: null as number | null,
+    asOf: null as string | null,
+    source: "Nasdaq analyst consensus",
+  };
+}
+
+async function yahooTarget(symbol: string) {
+  const cookieRes = await fetch("https://fc.yahoo.com", {
+    headers: { "User-Agent": UA },
+    redirect: "manual",
+    signal: AbortSignal.timeout(9_000),
+  });
+  const jar = (cookieRes.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).filter(Boolean);
+  const cookie = jar.join("; ");
+  if (!cookie) throw new Error("yahoo no cookie");
+  const crumbRes = await fetch("https://query1.finance.yahoo.com/v1/test/getcrumb", {
+    headers: { "User-Agent": UA, cookie },
+    signal: AbortSignal.timeout(9_000),
+  });
+  const crumb = (await crumbRes.text()).trim();
+  if (!crumb || crumb.length > 24 || crumb.includes(" ")) throw new Error("yahoo no crumb");
+  const mods = "financialData,recommendationTrend,price";
+  const res = await fetch(
+    `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=${mods}&crumb=${encodeURIComponent(crumb)}`,
+    { headers: { "User-Agent": UA, cookie, Accept: "application/json" }, signal: AbortSignal.timeout(9_000) },
+  );
+  if (!res.ok) throw new Error(`yahoo ${res.status}`);
+  const json = await res.json();
+  const r = json?.quoteSummary?.result?.[0];
+  const fd = r?.financialData;
+  if (!fd) throw new Error("yahoo no financialData");
+  const num = (o: unknown) => {
+    const v = (o as { raw?: number })?.raw;
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  };
+  const trend = r?.recommendationTrend?.trend?.[0];
+  const buys = trend ? (trend.strongBuy ?? 0) + (trend.buy ?? 0) : null;
+  const holds = trend ? (trend.hold ?? 0) : null;
+  const sells = trend ? (trend.sell ?? 0) + (trend.strongSell ?? 0) : null;
+  return {
+    low: num(fd.targetLowPrice),
+    mean: num(fd.targetMeanPrice),
+    high: num(fd.targetHighPrice),
+    buys,
+    holds,
+    sells,
+    analysts: num(fd.numberOfAnalystOpinions),
+    rating: typeof fd.recommendationKey === "string" ? fd.recommendationKey : null,
+    price: num(fd.currentPrice) ?? num(r?.price?.regularMarketPrice),
+    asOf: typeof r?.price?.regularMarketTime === "number" ? new Date(r.price.regularMarketTime * 1000).toISOString() : null,
+    source: "Yahoo Finance analyst consensus",
+  };
+}
+
+async function forecast(symbol: string) {
+  if (!SYMBOL_RE.test(symbol)) throw new Error("invalid symbol");
+  let data: Awaited<ReturnType<typeof nasdaqTarget>> | null = null;
+  const errors: string[] = [];
+  try {
+    data = await nasdaqTarget(symbol);
+  } catch (e) {
+    errors.push(String(e instanceof Error ? e.message : e));
+  }
+  if (!data || (data.mean == null && data.high == null)) {
+    try {
+      data = await yahooTarget(symbol);
+    } catch (e) {
+      errors.push(String(e instanceof Error ? e.message : e));
+    }
+  }
+  if (!data || (data.low == null && data.mean == null && data.high == null)) {
+    return {
+      symbol,
+      name: null,
+      currency: "USD",
+      price: null,
+      asOf: null,
+      targetLow: null,
+      targetMean: null,
+      targetHigh: null,
+      upsidePct: null,
+      analysts: null,
+      buys: null,
+      holds: null,
+      sells: null,
+      rating: null,
+      scenarios: [],
+      source: "public consensus",
+      fetchedAt: new Date().toISOString(),
+      note: errors.slice(0, 2).join(" · ") || "no coverage",
+    };
+  }
+  // 현재가는 앱이 차트에서 이미 갖고 있다. 여기서는 Yahoo 가 준 값이 있을 때만 채운다.
+  const price = data.price;
+  const analysts =
+    data.analysts ??
+    (data.buys != null || data.holds != null || data.sells != null
+      ? (data.buys ?? 0) + (data.holds ?? 0) + (data.sells ?? 0)
+      : null);
+  return {
+    symbol,
+    name: null,
+    currency: "USD",
+    price,
+    asOf: data.asOf,
+    targetLow: data.low,
+    targetMean: data.mean,
+    targetHigh: data.high,
+    upsidePct: pctVs(data.mean, price),
+    analysts,
+    buys: data.buys,
+    holds: data.holds,
+    sells: data.sells,
+    rating: data.rating,
+    scenarios: scenariosOf(data.low, data.mean, data.high, price),
+    source: data.source,
+    fetchedAt: new Date().toISOString(),
+    note: null,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const url = new URL(req.url);
@@ -321,6 +485,9 @@ Deno.serve(async (req) => {
     } else if (action === "treasury") {
       const coin = (url.searchParams.get("coin") ?? "bitcoin").toLowerCase();
       data = await cached(`t:${coin}`, TTL.treasury, () => treasury(coin));
+    } else if (action === "forecast") {
+      const symbol = (url.searchParams.get("symbol") ?? "").trim();
+      data = await cached(`f:${symbol}`, TTL.forecast, () => forecast(symbol));
     } else if (action === "search") {
       const q = url.searchParams.get("q") ?? "";
       data = await cached(`s:${norm(q)}`, TTL.search, () => search(q));

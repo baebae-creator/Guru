@@ -25,3 +25,6 @@ shots/oaktree_check.png
 
 # Play 스토어 원본 캡처(임시)
 store_shot_raw/
+.congress-cache/
+app/dist-qa/
+app/dist-qa

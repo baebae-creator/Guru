@@ -1,31 +1,45 @@
-# 구루팔로우 (GuruFollow)
+# 구루픽 (GuruPick)
 
-월가 구루들의 13F 공시를 모아 **누가 무엇을 사고 있는지** 보여 주는 Expo(React Native) 앱입니다.
-데이터는 전부 미국 SEC EDGAR 원문에서 직접 받아 파싱합니다. 가짜 보유 종목은 넣지 않았습니다.
+월가 슈퍼인베스터(구루)의 13F 공시, 내부자 Form 4, **미 의회 거래 공시(STOCK Act)** 를 모아
+**누가 무엇을 사고 있는지** 보여 주고, 종목마다 **월가 애널리스트 목표주가 컨센서스**를 붙인 Expo(React Native) 앱입니다.
+2026-12-12부터 **미국 타겟 출시** 기준으로 정리했습니다 — **영어가 기본**, 설정에서 한국어 전환.
+
+데이터는 전부 공개 원문(SEC EDGAR · 하원 Clerk · 상원 eFD · Nasdaq/Yahoo 공개 컨센서스)에서 직접 받아 파싱합니다.
+가짜 보유 종목·목표주가는 넣지 않았습니다.
 
 - 최신 데이터: **2026년 3분기 13F** (기준일 2026-09-30, 2026-11-12~11-17 접수)
-- 13F 보유가 있는 펀드 **19곳**, 종목 **700개**, 동시 매수 레드이더 **150건**, 13D/13G **24건**
+- 13F 보유가 있는 펀드 **30곳**(13F 제출 32명), 종목 **700개**, 동시 매수 레이더 **150건**, 13D/13G **24건**
 
-## 화면
+## 화면 (영어 = 출시 기준)
 
-| 홈(레이더) | 구루 랭킹 |
+| 온보딩 | 홈 |
 | --- | --- |
-| ![홈](docs/screens/radar.png) | ![랭킹](docs/screens/ranking.png) |
-| 구루 상세 | 종목 상세(차트) |
-| ![구루](docs/screens/guru.png) | ![종목](docs/screens/stock.png) |
-| 종목 검색 | 설정·알림 |
-| ![검색](docs/screens/search.png) | ![설정](docs/screens/settings.png) |
-| Pro 안내 | 구루 보유 상위 |
-| ![Pro](docs/screens/pro.png) | ![보유](docs/screens/guru_top.png) |
-| 구루 검색 결과 | |
-| ![구루 검색](docs/screens/search_guru.png) | |
+| ![온보딩](docs/screens_en/onboarding_1.png) | ![홈](docs/screens_en/home.png) |
+| 의회 거래 피드(홈) | 동시 매수 레이더 |
+| ![의회](docs/screens_en/home_congress.png) | ![레이더](docs/screens_en/home_consensus.png) |
+| 랭킹 | 랭킹 · 의회 |
+| ![랭킹](docs/screens_en/ranking.png) | ![의회 랭킹](docs/screens_en/ranking_congress.png) |
+| 의원 상세 | 종목 · 목표주가 컨센서스 |
+| ![의원](docs/screens_en/congress_member.png) | ![목표주가](docs/screens_en/stock_forecast.png) |
+| Bull/Base/Bear · 의회 거래 | 3티어 페이월 |
+| ![시나리오](docs/screens_en/stock_forecast_scenarios.png) | ![페이월](docs/screens_en/paywall_tiers.png) |
+| 한국어 홈 | 한국어 종목 |
+| ![한국어 홈](docs/screens_en/ko_home.png) | ![한국어 종목](docs/screens_en/ko_stock_forecast.png) |
 
-추가 화면: `docs/screens/stock_crypto.png`(코인·기관 보유), `docs/screens/ranking_form4.png`(Form 4 랭킹),
-`docs/screens/guru_form4.png`(내부자 상세)은 `scripts/shoot_new.py`가 만듭니다.
+`docs/screens_en/*.png`는 `scripts/shoot_en.py`가 만듭니다. 브라우저는 Yahoo/Nasdaq 을 직접 부를 수
+없어서(CORS) `scripts/qa_snapshot.py` 로 응답을 미리 받아 `scripts/qa_proxy.py` 가 같은 경로
+(`market-data`)를 흉내 냅니다. 목표주가 숫자는 Nasdaq 실데이터입니다.
 
-`docs/screens/*.png`는 `scripts/shoot_docs.py`(+ 구루 검색 결과는 `scripts/shoot_search_guru.py`)로
-다시 만들 수 있습니다(웹 번들을 로컬에서 띄우고 Playwright로 캡처, 콘솔 에러 0 확인).
-설계(QA)용으로 더 많이 찍은 스크린샷은 `shots/`에 있고 `scripts/shoot.py`가 만듭니다.
+```bash
+python3 scripts/qa_snapshot.py                  # 실데이터 스냅샷(별도 프로세스에서 네트워크)
+(cd app && EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:8791 EXPO_PUBLIC_SUPABASE_ANON_KEY=qa \
+   npx expo export --platform web --output-dir dist-qa)
+LD_LIBRARY_PATH=/workspace/.libs/chromelibs:/workspace/.libs/nss \
+FONTCONFIG_PATH=/workspace/.libs/sysroot/etc/fonts python3 scripts/shoot_en.py
+```
+
+기존 한국어 화면 캡처(`docs/screens/*.png`)는 `scripts/shoot_docs.py`가 만들며, 언어가 영어 기본으로
+바뀌었으므로 설정에서 한국어로 바꾼 뒤 찍어야 합니다.
 
 ## 빠르게 실행
 
@@ -91,6 +105,52 @@ npx supabase functions deploy check-alerts --no-verify-jwt --project-ref kjoorys
   보상 지급(A)·옵션 행사(M)는 매수로 보지 않습니다.
 - 사진은 39명 전원 256×256 로컬 에셋(`app/assets/gurus/`)이며 출처는 `scripts/photos/sources.json` 에 있습니다.
 
+## 종목 상세 — 애널리스트 목표주가 & 시나리오 (`Price Target Consensus`)
+
+직접 매수 추천이 아니라 **공개된 목표주가의 분포**만 옮긴다(투자자문 리스크 회피).
+
+- 커버리지: `market-data` Edge Function `?action=forecast&symbol=NVDA`
+  1순위 **Nasdaq 공개 컨센서스 API**(키 불필요, low/mean/high + Buy/Hold/Sell 수)
+  2순위 **Yahoo quoteSummary** (`financialData.targetLow/Mean/HighPrice` · `recommendationTrend`, crumb 쿠키 필요)
+  둘 다 실패하면 `note` 만 담아 돌려주고 화면은 "No Wall Street coverage" 로 표시한다(추정으로 채우지 않음).
+- 앱: `app/src/lib/market.ts` `loadForecast()` (10분 캐시) + 서버가 없을 때 Nasdaq 직접 호출 폴백(네이티브 전용).
+- 화면(`app/src/components/ForecastCard.tsx`):
+  - Low / Average / High 게이지 + **현재가 마커** + 평균 목표주가의 현재가 대비 %
+  - Buy / Hold / Sell 애널리스트 수, 투자의견
+  - **Bull / Base / Bear 시나리오** 카드(최고·평균·최저 목표주가)
+  - 구루 보유 수, 출처·갱신일, `Informational only — based on public filings & Wall Street consensus, not investment advice.`
+- 한국 종목·코인·펀드는 커버리지가 없어 카드가 "No Wall Street coverage" 로 뜬다(정상).
+
+## 미 의회 거래 공시 (Congress Stock Tracker · STOCK Act)
+
+`scripts/fetch_congress_trades.py` → `app/src/data/congress.json` (2026년 PTR, 의원 29명 · 거래 2,106건)
+
+| 단계 | 소스 |
+| --- | --- |
+| 하원 목록 | `disclosures-clerk.house.gov/public_disc/financial-pdfs/2026FD.zip` (XML, FilingType=P) |
+| 하원 원문 | `.../public_disc/ptr-pdfs/2026/{DocID}.pdf` (PyMuPDF 로 표 파싱, 스캔 이미지 PDF는 건너뜀) |
+| 상원 목록 | `efdsearch.senate.gov/search/report/data/` (`report_types=[11]`, curl 세션 — Akamai 가 파이썬 클라이언트를 막음) |
+| 상원 원문 | `efdsearch.senate.gov/search/view/ptr/{uuid}/` (HTML 표 파싱) |
+| 의원 정보 | `unitedstates.github.io/congress-legislators/legislators-current.json` (바이오가이드·정당·지역) |
+| 사진 | `unitedstates.github.io/images/congress/450x550/{bioguide}.jpg` → 256×256 크롭 |
+
+- 금액은 법정 구간($1,001–$15,000 등)만 공시되므로 **중간값 합**을 "Est. volume" 으로 쓰고 화면에도 그렇게 적는다.
+- 앱: 홈 `CONGRESS · STOCK ACT FILINGS` 피드, 랭킹 `Congress` 필터, 의원 상세(`congress` 라우트), 종목 화면의 `Congress Stock Tracker` 카드.
+- 배지: 의원 행·피드에 `CONGRESS`, 정당은 D/R/I 색 배지.
+
+```bash
+python3 scripts/fetch_congress_trades.py            # 전체 수집(캐시 .congress-cache/)
+python3 scripts/fetch_congress_trades.py --debug 3  # 파싱 표 확인
+```
+
+## 이중 언어 (i18n)
+
+- `app/src/lib/i18n.tsx` 한 곳에 `en`(기본) · `ko` 사전. `const t = useTranslate(lang)` 로 화면에서 사용.
+- 기기 로케일이 `ko*` 면 한국어, 그 외는 영어. 설정 → Language 에서 수동 전환(기기에 저장).
+- 영어 문구는 번역투 대신 업계 용어를 쓴다:
+  `Superinvestor` · `13F Filing` · `Form 4 Insider` · `Congress Stock Tracker` · `Position Size` · `Price Target Consensus` · `Bull / Base / Bear`.
+- 종목·구루 이름은 영어 UI 에서 `nameEn`, 한국어 UI 에서 `nameKo` 를 쓴다(한글 사전 `koSymbols.json` 은 그대로).
+
 ## 데이터 파이프라인
 
 ```bash
@@ -119,23 +179,32 @@ User-Agent에 연락처 포함).
 
 ## 수익화 구조 (무료 / Pro)
 
-| | 무료 | Pro (월 2,900원 · 연 24,000원) |
+2026-12-12 확정. 영어(글로벌)와 한국어 표기가 다르고, 가격은 `app/src/store.tsx` 의 `PLANS` 한 곳에서만 고친다.
+
+| 플랜 | 글로벌(영어) | 한국어 표기 | 상품 ID |
+| --- | --- | --- | --- |
+| 월 구독 | **$4.99 / month** | ₩6,900 / 월 | `gf.pro.monthly` |
+| 연 구독 | **$29.99 / year** (50% OFF, 월 $2.50꼴) | ₩39,000 / 년 | `gf.pro.yearly` |
+| 평생 이용권 | **$59.99** (One-time) | ₩79,000 1회 | `gf.pro.lifetime` |
+
+- **7일 무료 체험**: 페이월·설정의 `Start 7-Day Free Trial` 이 `trialStart` 를 저장하고 7일 동안 Pro 잠금을 푼다
+  (`proActive = pro || trialDaysLeft > 0`). 스토어 빌드에서는 인앱결제의 무료 체험 기간이 이 값을 대신한다.
+- **온보딩 직후 1회 페이월**: 첫 실행 3장 온보딩 → `Get started` → Pro 안내(닫기 가능) → 홈.
+- 무료 한도는 그대로: 구루 1명 팔로우, 종목 검색 하루 2회, 광고 배너, 레이더 상위만.
+
+| | 무료 | Pro |
 | --- | --- | --- |
-| 구루 팔로우 | 1명 (2명째에서 Pro 안내 모달) | 무제한 |
-| 종목 검색 | 하루 2회 (3회째에서 Pro 안내 모달) | 무제한 |
+| 팔로우 | 1명 (2명째에서 Pro 안내) | 무제한 |
+| 종목 검색 | 하루 2회 | 무제한 |
 | 동시 매수 레이더 | 상위만 | 전체 |
-| 푸시 알림 | 구루 신규 매수·비중 확대 | 매수 + 매도 + 관심 종목 ±5% + 13D·13G |
+| 푸시 알림 | 구루 신규 매수·비중 확대 | + 매도 + 관심 종목 ±5% + 13D·13G |
 | 알림 타이밍 | 아침 8시 모닝 요약 · 야간 방해금지 | 같음(무료 포함) |
-| 광고 배너 | 있음 | 없음 |
+| 광고 | 있음 | 없음 |
 
-연 구독은 월 2,000원꼴로 월 구독(12개월 34,800원)보다 31% 싸다. 가격은 `app/src/store.tsx` 의
-`PLANS` 한 곳에서만 고치면 Pro 모달·설정·구매 버튼·할인율 표시가 같이 바뀐다.
-
-- Pro 상태·팔로우·검색 횟수·관심 종목은 `AsyncStorage`에 저장됩니다.
-- 인앱결제 연결 지점은 `app/src/lib/pro.ts` 한 곳입니다. `purchasePro()` / `restorePro()`를
-  RevenueCat(`react-native-purchases`) 호출로 바꾸고, 스토어에 `gf.pro.monthly`(월 2,900원) ·
-  `gf.pro.yearly`(연 24,000원) 상품을 등록하면 화면은 그대로 동작합니다.
-- 개발 빌드에서는 Pro 모달·설정의 "테스트용 전환"으로 결제 없이 Pro 상태를 확인할 수 있습니다.
+- Pro 상태·체험 시작·팔로우·검색 횟수·관심 종목은 `AsyncStorage` 에 저장된다.
+- 인앱결제 연결 지점은 `app/src/lib/pro.ts` 한 곳이다. `purchasePro()` / `restorePro()`를
+  RevenueCat(`react-native-purchases`) 호출로 바꾸고 스토어에 위 3개 상품을 등록하면 화면은 그대로 동작한다.
+- 개발 빌드에서는 Pro 모달의 "테스트용" 줄로 결제 없이 Pro 상태를 확인할 수 있다.
 
 ## 푸시 알림 (구루 매매 · 관심 종목 ±5%)
 
@@ -249,6 +318,10 @@ python3 scripts/check_alerts.py                              # 실제 발송(환
 
 ## 데이터 주의
 
+- **애널리스트 목표주가**는 Nasdaq·Yahoo 공개 컨센서스를 그대로 옮긴 값입니다. 저희 추정이 아니고,
+  커버리지가 없는 종목(한국 주식·코인·펀드)은 "No Wall Street coverage" 로 표시합니다. 목표주가는 자주 틀립니다.
+- **의회 거래**는 STOCK Act 정기 거래 보고(PTR) 원문을 파싱한 것입니다. 금액은 구간 공시라 합계가 중간값 추정이고,
+  스캔 이미지로만 제출된 PTR(예: Khanna·McCaul 일부)은 읽지 못해 빠집니다. 상원·하원 모두 45일 안에 신고됩니다.
 - 13F는 분기말 스냅샷이라 최대 45일 늦습니다. 공매도·해외 직접투자·비상장 자산은 빠집니다.
 - 짐 사이먼스의 13F는 메달리온 펀드가 아니라 르네상스의 다른 펀드 보유분입니다.
 - 공개 연평균 수익률은 보도된 값으로 기간이 서로 다릅니다(각 구루 상세에 기간·기준 표기).
@@ -259,20 +332,24 @@ python3 scripts/check_alerts.py                              # 실제 발송(환
 
 ```
 app/                 Expo + TypeScript 앱
-  App.tsx            화면 전환·아이콘 탭바
+  App.tsx            온보딩 게이트·화면 전환·아이콘 탭바
   src/theme.ts       디자인 토큰(다크 팔레트·타이포·섹터 색)
   src/store.tsx      Pro·팔로우·검색 한도 상태(AsyncStorage)
-  src/lib/pro.ts     인앱결제 연결 지점(모의 구현)
+  src/lib/i18n.tsx   en/ko 사전·언어 감지·날짜/금액 표기
+  src/lib/pro.ts     인앱결제 연결 지점(모의 구현, 3티어)
   src/lib/push.ts    푸시 토큰·권한·Supabase 구독 동기화
-  src/components/    공통 UI, 아이콘, 차트, Pro 모달
-  src/screens/       레이더·랭킹·구루·검색·종목·설정
-  src/data/          gurus_13f.json · form4_gurus.json · koSymbols.json + 섹터/포맷 유틸 + guruPhotos.ts
-  assets/gurus/      구루 21명 얼굴 사진 256×256
+  src/components/    공통 UI, 아이콘, 차트, Pro 모달, ForecastCard(목표주가), Congress(의회 피드)
+  src/screens/       레이더·랭킹·구루·검색·종목·설정·온보딩·의회(목록/상세)
+  src/data/          gurus_13f.json · form4_gurus.json · congress.json · koSymbols.json + 섹터/포맷 유틸 + 사진 맵
+  assets/gurus/      구루 39명 얼굴 사진 256×256
+  assets/congress/   의원 29명 초상 256×256
 scripts/
   fetch_sec_13f.py   SEC EDGAR 13F/13D 수집·파싱
   fetch_sec_form4.py SEC EDGAR Form 4 내부자 공시 수집·파싱
   gen_ko_symbols.py  한글 사전 JSON → Edge Function TS 사본
   check_alerts.py    푸시 알림 워커(13F 매수·매도, 13D/G, 관심 종목 ±5%)
+  fetch_congress_trades.py  하원 Clerk PTR PDF + 상원 eFD PTR HTML → congress.json
+  qa_proxy.py / qa_snapshot.py / shoot_en.py  영어 스크린샷용 프록시·스냅샷·캡처
   shoot.py           웹 번들 스크린샷(디자인 QA)
   shoot_docs.py      README용 화면 스크린샷(docs/screens)
   shoot_search_guru.py  구루 검색 결과 화면 캡처

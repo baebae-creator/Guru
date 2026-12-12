@@ -1,8 +1,11 @@
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { C, S, T } from '../theme';
+import { useTranslate } from '../lib/i18n';
+import { useStore } from '../store';
 import { deltaText } from '../data';
 import { guruPhoto } from '../data/guruPhotos';
+import { congressPhoto } from '../data/congressPhotos';
 import { sectorColor } from '../data/sectors';
 import { Icon, type IconName } from './Icon';
 
@@ -152,7 +155,7 @@ export function Avatar({
 }) {
   const color = tone ?? pick(name);
   const [photoFailed, setPhotoFailed] = React.useState(false);
-  const photo = guruPhoto(guruId);
+  const photo = guruPhoto(guruId) ?? congressPhoto(guruId);
   const showPhoto = !!photo && !photoFailed;
   return (
     <View
@@ -233,7 +236,7 @@ export function TickerBadge({
       .replace(/-USD$/i, '')
       .replace(/\.(KS|KQ|US)$/i, '')
       .replace(/[^A-Z0-9.]/gi, '')
-      .slice(0, 4) || '—';
+      .slice(0, 5) || '—';
   return (
     <View
       style={{
@@ -249,7 +252,7 @@ export function TickerBadge({
     >
       <Text
         style={{
-          fontSize: size * 0.27,
+          fontSize: size * (text.length >= 5 ? 0.22 : 0.27),
           fontWeight: '700',
           color,
           letterSpacing: -0.2,
@@ -356,7 +359,7 @@ export function SegmentedPills<T extends string>({
           <Pressable
             key={t.key}
             onPress={() => onChange(t.key)}
-            accessibilityLabel={`탭: ${t.label}`}
+            accessibilityLabel={t.label}
             style={[styles.segmentItem, on && { backgroundColor: C.text }]}
           >
             <Text
@@ -422,7 +425,7 @@ export function PillTabs<T extends string>({
           <Pressable
             key={t.key}
             onPress={() => onChange(t.key)}
-            accessibilityLabel={`탭: ${t.label}`}
+            accessibilityLabel={t.label}
             style={{
               flex: 1,
               borderRadius: S.pill,
@@ -468,14 +471,16 @@ export function Disclaimer({ tight }: { tight?: boolean }) {
 }
 
 export function AdSlot({ onUpgrade }: { onUpgrade: () => void }) {
+  const { lang } = useStore();
+  const t = useTranslate(lang);
   return (
     <Pressable onPress={onUpgrade} style={styles.ad}>
       <View style={styles.adTag}>
         <Text style={{ fontSize: 9, letterSpacing: 1.2, fontWeight: '700', color: C.textFaint }}>AD</Text>
       </View>
       <View style={{ flex: 1, paddingLeft: 10 }}>
-        <Text style={{ fontSize: 12, fontWeight: '600', color: C.textSub }}>광고 지면 · 무료 버전</Text>
-        <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 1 }}>Pro로 광고 없이 보기</Text>
+        <Text style={{ fontSize: 12, fontWeight: '600', color: C.textSub }}>{t('ad.title')}</Text>
+        <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 1 }}>{t('ad.body')}</Text>
       </View>
       <Icon name="chevronRight" size={16} color={C.textFaint} />
     </Pressable>

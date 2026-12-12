@@ -4,14 +4,18 @@ import { C, S, T } from '../theme';
 import { Avatar, Btn, Card, ChangeBadge, Disclaimer, IconButton, Pill } from '../components/UI';
 import { FlowBar, PriceChart } from '../components/Charts';
 import { CryptoPanel } from '../components/CryptoPanel';
+import { ForecastCard } from '../components/ForecastCard';
+import { CongressOnStock } from '../components/Congress';
 import { Icon } from '../components/Icon';
-import { compactName, data, guruNameEn, money, stockByCusip, weightText } from '../data';
+import { compactName, data, guruName, money, stockByCusip, weightText } from '../data';
+import { congressTradesForTicker, memberById } from '../data/congress';
 import { koName, koSector } from '../data/ko';
 import { sectorLabel, sectorOf, sectorColor } from '../data/sectors';
 import {
   amountText,
   axisDate,
   loadChart,
+  loadForecast,
   marketTimeText,
   percentText,
   priceText,
@@ -20,8 +24,10 @@ import {
   type ChartRange,
   type MarketChart,
 } from '../lib/market';
+import { useTranslate } from '../lib/i18n';
 import { useStore } from '../store';
 import type { Route } from '../nav';
+import type { Forecast } from '../types';
 
 export function StockScreen({
   cusip,
@@ -36,10 +42,11 @@ export function StockScreen({
   go: (r: Route) => void;
   back: () => void;
 }) {
+  const { isWatched, toggleWatch, proActive, openPro, lang } = useStore();
+  const t = useTranslate(lang);
   const s = cusip ? stockByCusip(cusip) : undefined;
   const sym = symbol ?? s?.ticker;
   const key = sym ?? cusip ?? '';
-  const { isWatched, toggleWatch, pro, openPro } = useStore();
   const watched = isWatched(key);
 
   const [range, setRange] = useState<ChartRange>('1M');
@@ -47,6 +54,8 @@ export function StockScreen({
   const [loading, setLoading] = useState(!!sym);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
+  const [forecast, setForecast] = useState<Forecast | null>(null);
+  const [forecastLoading, setForecastLoading] = useState(!!sym);
 
   useEffect(() => {
     if (!sym) {
@@ -68,6 +77,24 @@ export function StockScreen({
     };
   }, [sym, range, reload]);
 
+  // 애널리스트 목표주가는 기간 차트와 별개로 한 번 받는다(10분 캐시).
+  useEffect(() => {
+    if (!sym) {
+      setForecastLoading(false);
+      return;
+    }
+    let alive = true;
+    setForecastLoading(true);
+    loadForecast(sym).then((f) => {
+      if (!alive) return;
+      setForecast(f);
+      setForecastLoading(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [sym]);
+
   const insiders = useMemo(
     () =>
       sym
@@ -77,7 +104,7 @@ export function StockScreen({
   );
 
   const crypto = !!sym && sym.endsWith('-USD');
-  const displayName = koName(sym) ?? fallbackName ?? (s ? compactName(s.issuer) : sym ?? cusip ?? '');
+  const displayName = lang === 'en' ? compactName(s?.issuer ?? '') || fallbackName || sym || '' : koName(sym) ?? fallbackName ?? (s ? compactName(s.issuer) : sym ?? cusip ?? '');
   const englishName = s ? compactName(s.issuer) : chart?.name ?? sym ?? '';
 
   const price = chart?.price ?? null;
@@ -97,7 +124,7 @@ export function StockScreen({
   if (!s && !sym) {
     return (
       <View style={{ padding: S.screenX }}>
-        <Text style={T.body}>종목 정보를 찾지 못했습니다.</Text>
+        <Text style={T.body}>{t('stock.notFound')}</Text>
       </View>
     );
   }
@@ -109,17 +136,18 @@ export function StockScreen({
   const held = s ? s.holders.filter((h) => h.change === 'unchanged') : [];
   const boughtValue = bought.reduce((a, h) => a + h.value, 0);
   const soldValue = sold.reduce((a, h) => a + h.value, 0);
+  const congressTrades = useMemo(() => congressTradesForTicker(sym), [sym]);
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
       <View style={styles.nav}>
-        <IconButton name="arrowLeft" onPress={back} accessibilityLabel="뒤로" />
+        <IconButton name="arrowLeft" onPress={back} accessibilityLabel={t('stock.back')} />
         <IconButton
           name="bookmark"
           active={watched}
           color={watched ? C.amber : C.text}
           onPress={() => toggleWatch(key)}
-          accessibilityLabel="관심 종목"
+          accessibilityLabel={t('stock.watch')}
         />
       </View>
 
@@ -133,11 +161,11 @@ export function StockScreen({
             </Text>
           </View>
           {s ? (
-            <Pill label={`${s.holderCount}명 보유`} tone="green" size="md" />
+            <Pill label={t('common.holders', { n: s.holderCount })} tone="green" size="md" />
           ) : crypto ? (
-            <Pill label="코인 24시간" tone="amber" size="md" />
+            <Pill label={t('stock.coin24')} tone="amber" size="md" />
           ) : (
-            <Pill label="13F 없음" tone="outline" size="md" />
+            <Pill label={t('stock.no13f')} tone="outline" size="md" />
           )}
         </View>
 
@@ -145,13 +173,15 @@ export function StockScreen({
           <View style={[styles.sectorPill, { backgroundColor: `${color}26`, borderColor: `${color}66` }]}>
             <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
             <Text style={{ fontSize: 11.5, fontWeight: '700', color }}>
-              {s ? sectorLabel(sector) : koSector(sym) ? sectorLabel(sector) : chart?.exchangeName || '시세'}
+              {s || koSector(sym) ? sectorLabel(sector, lang) : chart?.exchangeName || t('stock.currency')}
             </Text>
           </View>
           {chart ? <Pill label={chart.currency} tone="neutral" /> : null}
           {chart && chart.instrumentType !== 'CRYPTOCURRENCY' ? (
             <Pill
-              label={chart.instrumentType === 'ETF' ? 'ETF' : chart.instrumentType === 'INDEX' ? '지수' : '주식'}
+              label={
+                chart.instrumentType === 'ETF' ? t('stock.etf') : chart.instrumentType === 'INDEX' ? t('stock.index') : t('stock.equity')
+              }
               tone="neutral"
             />
           ) : null}
@@ -162,7 +192,7 @@ export function StockScreen({
       {/* ── 실시간 시세 + 차트 ─────────────────────────────────────────── */}
       <Card style={{ marginHorizontal: S.screenX, marginTop: 16 }} pad={16}>
         {!sym ? (
-          <Text style={[T.meta, { paddingVertical: 18 }]}>이 종목은 티커가 없어 시세 차트를 표시할 수 없습니다.</Text>
+          <Text style={[T.meta, { paddingVertical: 18 }]}>{t('stock.noTicker')}</Text>
         ) : (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
@@ -170,7 +200,7 @@ export function StockScreen({
                 {loading && !chart ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
                     <ActivityIndicator size="small" color={C.greenBright} />
-                    <Text style={[T.meta, { fontSize: 12 }]}>시세를 불러오는 중…</Text>
+                    <Text style={[T.meta, { fontSize: 12 }]}>{t('stock.loadingQuote')}</Text>
                   </View>
                 ) : (
                   <>
@@ -197,7 +227,9 @@ export function StockScreen({
               </View>
               {periodPct != null ? (
                 <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={{ fontSize: 11, color: C.textFaint }}>{RANGES.find((r) => r.key === range)?.label} 수익률</Text>
+                  <Text style={{ fontSize: 11, color: C.textFaint }}>
+                    {t('stock.rangeReturn', { range: RANGES.find((r) => r.key === range)?.key ?? range })}
+                  </Text>
                   <Text
                     style={{
                       fontSize: 15,
@@ -220,7 +252,7 @@ export function StockScreen({
                   <Pressable
                     key={r.key}
                     onPress={() => setRange(r.key)}
-                    accessibilityLabel={`차트 기간 ${r.label}`}
+                    accessibilityLabel={`${t('stock.rangeReturn', { range: r.key })}`}
                     style={{
                       flex: 1,
                       paddingVertical: 6,
@@ -237,8 +269,8 @@ export function StockScreen({
 
             {failed ? (
               <View style={{ height: 176, alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-                <Text style={[T.meta, { fontSize: 12 }]}>시세를 불러오지 못했습니다</Text>
-                <Btn label="다시 시도" variant="outline" small onPress={() => setReload((n) => n + 1)} />
+                <Text style={[T.meta, { fontSize: 12 }]}>{t('stock.quoteFailed')}</Text>
+                <Btn label={t('common.retry')} variant="outline" small onPress={() => setReload((n) => n + 1)} />
               </View>
             ) : loading && !chart ? (
               <View style={{ height: 176, alignItems: 'center', justifyContent: 'center' }}>
@@ -251,7 +283,7 @@ export function StockScreen({
                 currency={chart.currency}
                 range={range}
                 height={184}
-                formatDate={(t) => axisDate(t, range)}
+                formatDate={(ts) => axisDate(ts, range)}
                 formatPrice={(v) => priceText(v, chart.currency)}
               />
             ) : null}
@@ -259,29 +291,31 @@ export function StockScreen({
             {chart ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
                 <Text style={{ fontSize: 10.5, color: C.textFaint }}>
-                  {chart.exchangeName || chart.exchange} · {marketTimeText(chart.marketTime)} 기준
+                  {t('stock.asOf', { exchange: chart.exchangeName || chart.exchange, time: marketTimeText(chart.marketTime) })}
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
                   <Icon name="trendUp" size={11} color={C.textFaint} />
-                  <Text style={{ fontSize: 10.5, color: C.textFaint }}>{chart.source} · 지연될 수 있음</Text>
+                  <Text style={{ fontSize: 10.5, color: C.textFaint }}>
+                    {t('stock.delayed', { source: chart.source })}
+                  </Text>
                 </View>
               </View>
             ) : null}
 
             <View style={styles.quoteRule} />
             <View style={{ flexDirection: 'row' }}>
-              <MiniStat label="전일 종가" value={priceText(chart?.prevClose ?? null, chart?.currency)} />
-              <MiniStat label="오늘 고가" value={priceText(chart?.dayHigh ?? null, chart?.currency)} />
-              <MiniStat label="오늘 저가" value={priceText(chart?.dayLow ?? null, chart?.currency)} />
+              <MiniStat label={t('stock.prevClose')} value={priceText(chart?.prevClose ?? null, chart?.currency)} />
+              <MiniStat label={t('stock.dayHigh')} value={priceText(chart?.dayHigh ?? null, chart?.currency)} />
+              <MiniStat label={t('stock.dayLow')} value={priceText(chart?.dayLow ?? null, chart?.currency)} />
             </View>
             {chart?.high52 != null && chart?.low52 != null ? (
               <>
                 <View style={styles.quoteRule} />
                 <View style={{ flexDirection: 'row' }}>
-                  <MiniStat label="52주 최고" value={priceText(chart.high52, chart.currency)} />
-                  <MiniStat label="52주 최저" value={priceText(chart.low52, chart.currency)} />
+                  <MiniStat label={t('stock.high52')} value={priceText(chart.high52, chart.currency)} />
+                  <MiniStat label={t('stock.low52')} value={priceText(chart.low52, chart.currency)} />
                   <MiniStat
-                    label="거래량"
+                    label={t('stock.volume')}
                     value={
                       chart.volume == null
                         ? '—'
@@ -297,6 +331,18 @@ export function StockScreen({
         )}
       </Card>
 
+      {/* ── 애널리스트 목표주가 컨센서스 ─────────────────────────────── */}
+      {sym ? (
+        <ForecastCard
+          forecast={forecast}
+          loading={forecastLoading}
+          price={price}
+          currency={chart?.currency}
+          holders={s?.holderCount}
+          lang={lang}
+        />
+      ) : null}
+
       {/* ── 코인: 기관·상장사 보유 + ETF·관련주 ───────────────────────── */}
       {crypto && sym ? <CryptoPanel symbol={sym} go={go} /> : null}
 
@@ -305,42 +351,55 @@ export function StockScreen({
         <Card style={{ marginHorizontal: S.screenX, marginTop: 12 }} pad={16}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
             <Icon name="search" size={15} color={C.amber} strokeWidth={2.2} />
-            <Text style={[T.h3, { fontSize: 14 }]}>13F 보유 없음</Text>
+            <Text style={[T.h3, { fontSize: 14 }]}>{t('stock.noHoldersTitle')}</Text>
           </View>
           <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.textSub, marginTop: 8 }}>
-            현재 트래킹 중인 13F 구루 {data.gurusWithData}명 중 이 종목을 보고한 구루가 없습니다. 13F는 분기말
-            보유 내역이라, 다음 공시에서 새로 담을 수 있습니다.
+            {t('stock.noHoldersBody', { n: data.gurusWithData })}
           </Text>
           <Text style={{ fontSize: 11.5, lineHeight: 17, color: C.textFaint, marginTop: 6 }}>
-            {sym?.includes('.KS') || sym?.includes('.KQ')
-              ? '한국 상장 종목은 13F(미국 기관) 공시 대상이 아니라 대부분 구루 보유가 없습니다.'
-              : '구루가 이번 분기 13F에 보고하지 않은 종목입니다.'}
+            {sym?.includes('.KS') || sym?.includes('.KQ') ? t('stock.krNote') : t('stock.notReported')}
           </Text>
           <Pressable
             onPress={() => toggleWatch(key)}
             style={({ pressed }) => [
               styles.watchBtn,
-              { borderColor: watched ? C.amber : C.borderStrong, backgroundColor: watched ? C.amberBg : 'transparent', opacity: pressed ? 0.75 : 1 },
+              {
+                borderColor: watched ? C.amber : C.borderStrong,
+                backgroundColor: watched ? C.amberBg : 'transparent',
+                opacity: pressed ? 0.75 : 1,
+              },
             ]}
-            accessibilityLabel="관심 종목 등록"
+            accessibilityLabel={t('stock.watchAdd')}
           >
             <Icon name={watched ? 'check' : 'plus'} size={15} color={watched ? C.amber : C.text} strokeWidth={2.3} />
             <Text style={{ fontSize: 13, fontWeight: '700', color: watched ? C.amber : C.text }}>
-              {watched ? '관심 종목 등록됨' : '관심 종목 등록'}
+              {watched ? t('stock.watchAdded') : t('stock.watchAdd')}
             </Text>
           </Pressable>
           <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 7 }}>
-            {pro ? '등록하면 ±5% 급등락 알림을 받습니다.' : '관심 종목 ±5% 급등락 알림은 Pro에서 받을 수 있습니다.'}
+            {proActive ? t('stock.watchPro') : t('stock.watchProOnly')}
           </Text>
         </Card>
+      ) : null}
+
+      {/* ── 의회 거래 공시 ─────────────────────────────────────────────── */}
+      {congressTrades.length ? (
+        <CongressOnStock
+          trades={congressTrades}
+          member={(id) => memberById(id)}
+          lang={lang}
+          onPressMember={(id) => go({ name: 'congress', id })}
+        />
       ) : null}
 
       {/* ── 이 종목을 보유한 Form 4 내부자 ────────────────────────────── */}
       {insiders.length > 0 ? (
         <View style={{ paddingHorizontal: S.screenX }}>
           <Card style={{ marginTop: 12 }} pad={0}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
-              <Text style={[T.h3, { fontSize: 14 }]}>내부자 공시 (Form 4)</Text>
+            <View
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}
+            >
+              <Text style={[T.h3, { fontSize: 14 }]}>{t('stock.form4Insiders')}</Text>
               <Pill label="SEC Form 4" tone="amber" />
             </View>
             <View style={[styles.rule, { marginHorizontal: 16 }]} />
@@ -350,13 +409,13 @@ export function StockScreen({
                 <Pressable
                   style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
                   onPress={() => go({ name: 'guru', id: g.id })}
-                  accessibilityLabel={`${g.nameKo} 상세`}
+                  accessibilityLabel={`${guruName(g, lang)} — ${t('guru.titleInsider')}`}
                 >
-                  <Avatar name={guruNameEn(g.id)} guruId={g.id} size={32} />
+                  <Avatar name={g.nameEn || g.nameKo} guruId={g.id} size={32} />
                   <View style={{ flex: 1, marginLeft: 11 }}>
-                    <Text style={[T.body, { fontSize: 13, fontWeight: '600' }]}>{g.nameKo}</Text>
+                    <Text style={[T.body, { fontSize: 13, fontWeight: '600' }]}>{guruName(g, lang)}</Text>
                     <Text style={[T.meta, { marginTop: 2, fontSize: 10.5 }]}>
-                      {g.form4?.relationship} · {g.form4?.sharesOwned.toLocaleString('en-US')}주 보유
+                      {g.form4?.relationship} · {t('stock.sharesHeld', { n: (g.form4?.sharesOwned ?? 0).toLocaleString('en-US') })}
                     </Text>
                   </View>
                   <Icon name="chevronRight" size={15} color={C.textFaint} />
@@ -372,7 +431,7 @@ export function StockScreen({
         <>
           <Card style={{ marginHorizontal: S.screenX, marginTop: 12 }} pad={16}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text style={[T.h3, { fontSize: 14 }]}>분기 자금 흐름</Text>
+              <Text style={[T.h3, { fontSize: 14 }]}>{t('stock.flow')}</Text>
               <Icon name="trendUp" size={16} color={C.textFaint} />
             </View>
             <View style={{ marginTop: 14 }}>
@@ -383,31 +442,31 @@ export function StockScreen({
                 <Text style={{ fontSize: 19, fontWeight: '700', color: C.redBright, fontVariant: ['tabular-nums'] }}>
                   {money(soldValue)}
                 </Text>
-                <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>매도·축소 {sold.length}명</Text>
+                <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>{t('stock.soldBy', { n: sold.length })}</Text>
               </View>
               <View style={{ flex: 1, alignItems: 'flex-end' }}>
                 <Text style={{ fontSize: 19, fontWeight: '700', color: C.greenBright, fontVariant: ['tabular-nums'] }}>
                   {money(boughtValue)}
                 </Text>
-                <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>매수·확대 {bought.length}명</Text>
+                <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>{t('stock.boughtBy', { n: bought.length })}</Text>
               </View>
             </View>
-            <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 10 }}>
-              유지 {held.length}명 · 금액은 이번 분기 13F 보고값입니다.
-            </Text>
+            <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 10 }}>{t('stock.heldBy', { n: held.length })}</Text>
           </Card>
 
           <View style={{ paddingHorizontal: S.screenX }}>
             <Card style={{ marginTop: 12 }} pad={0}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
-                <Text style={[T.h3, { fontSize: 14 }]}>구루 보유 상위</Text>
-                <Text style={[T.meta, { fontSize: 11 }]}>{s.holderCount}명 · 비중 순</Text>
+              <View
+                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}
+              >
+                <Text style={[T.h3, { fontSize: 14 }]}>{t('stock.topHolders')}</Text>
+                <Text style={[T.meta, { fontSize: 11 }]}>{t('stock.byWeight', { n: s.holderCount })}</Text>
               </View>
               <View style={[styles.rule, { marginHorizontal: 16 }]} />
               <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 }}>
-                <Text style={[styles.th, { flex: 1 }]}>구루</Text>
-                <Text style={[styles.th, { width: 58, textAlign: 'right' }]}>비중</Text>
-                <Text style={[styles.th, { width: 78, textAlign: 'right' }]}>분기 변동</Text>
+                <Text style={[styles.th, { flex: 1 }]}>{t('stock.thInvestor')}</Text>
+                <Text style={[styles.th, { width: 58, textAlign: 'right' }]}>{t('stock.thWeight')}</Text>
+                <Text style={[styles.th, { width: 78, textAlign: 'right' }]}>{t('stock.thChange')}</Text>
               </View>
               {s.holders.map((h, i) => (
                 <View key={h.guruId}>
@@ -415,12 +474,12 @@ export function StockScreen({
                   <Pressable
                     style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
                     onPress={() => go({ name: 'guru', id: h.guruId })}
-                    accessibilityLabel={`${h.nameKo} 상세`}
+                    accessibilityLabel={t('guru.title')}
                   >
-                    <Avatar name={guruNameEn(h.guruId)} guruId={h.guruId} size={32} />
+                    <Avatar name={lang === 'en' ? guruName(data.gurus.find((g) => g.id === h.guruId), 'en') : h.nameKo} guruId={h.guruId} size={32} />
                     <View style={{ flex: 1, marginLeft: 11, marginRight: 6 }}>
                       <Text style={[T.body, { fontSize: 13, fontWeight: '600' }]} numberOfLines={1}>
-                        {h.nameKo}
+                        {lang === 'en' ? guruName(data.gurus.find((g) => g.id === h.guruId), 'en') : h.nameKo}
                       </Text>
                       <Text style={[T.meta, { marginTop: 2, fontSize: 10.5 }]} numberOfLines={1}>
                         {h.fundShort}
@@ -440,21 +499,20 @@ export function StockScreen({
 
           <View style={{ paddingHorizontal: S.screenX }}>
             <Card style={{ marginTop: 12 }} pad={0}>
-              <InfoRow k="구루들이 보고한 금액 합계" v={s.totalValueLabel} />
+              <InfoRow k={t('stock.totalReported')} v={s.totalValueLabel} />
               <View style={styles.rule} />
-              <InfoRow k="이번 분기 매수·확대" v={`${bought.length}명`} tone={C.greenBright} />
+              <InfoRow k={t('stock.boughtThisQ')} v={t('common.people', { n: bought.length })} tone={C.greenBright} />
               <View style={styles.rule} />
-              <InfoRow k="이번 분기 매도·축소" v={`${sold.length}명`} tone={C.redBright} />
+              <InfoRow k={t('stock.soldThisQ')} v={t('common.people', { n: sold.length })} tone={C.redBright} />
               <View style={styles.rule} />
-              <InfoRow k="보유 유지" v={`${held.length}명`} />
+              <InfoRow k={t('stock.heldCount')} v={t('common.people', { n: held.length })} />
             </Card>
           </View>
         </>
       ) : null}
 
       <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.textFaint, paddingHorizontal: S.screenX, paddingTop: 14 }}>
-        시세·차트는 Yahoo Finance에서 받으며 최대 15분 지연될 수 있습니다. 13F는 분기말 스냅샷이라 최대 45일
-        늦고, Form 4는 내부자가 신고한 개인 보유·거래입니다.
+        {t('stock.marketNote')}
       </Text>
       <Disclaimer />
     </ScrollView>

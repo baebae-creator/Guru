@@ -2,13 +2,16 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { C, S, T } from '../theme';
 import { Avatar, Card, Disclaimer, Pill, SegmentedPills } from '../components/UI';
-import { data, rankedGurus } from '../data';
+import { CongressMemberRow } from '../components/Congress';
+import { data, guruName, rankedGurus } from '../data';
+import { congressMembers } from '../data/congress';
 import { useStore } from '../store';
+import { useTranslate } from '../lib/i18n';
 import type { Route } from '../nav';
 import type { Guru } from '../types';
 
 type Mode = 'cagr' | 'y1' | 'q';
-type Filter = 'all' | '13f' | 'form4';
+type Filter = 'all' | '13f' | 'form4' | 'congress';
 
 function compactUsd(v: number | null | undefined): string {
   if (v == null) return '—';
@@ -19,9 +22,10 @@ function compactUsd(v: number | null | undefined): string {
 }
 
 export function RankingScreen({ go }: { go: (r: Route) => void }) {
+  const { follows, lang } = useStore();
+  const t = useTranslate(lang);
   const [mode, setMode] = useState<Mode>('cagr');
   const [filter, setFilter] = useState<Filter>('all');
-  const { follows } = useStore();
   const gurus = rankedGurus();
 
   const f13 = useMemo(() => gurus.filter((g) => g.kind !== 'form4'), [gurus]);
@@ -51,39 +55,39 @@ export function RankingScreen({ go }: { go: (r: Route) => void }) {
   const withCagr = gurus.filter((g) => g.cagr != null);
   const noCagr = gurus.filter((g) => g.cagr == null && g.kind !== 'form4');
   const noData = f13.filter((g) => g.return13f?.oneYear == null).length;
-
-  const unit = mode === 'cagr' ? '연평균' : mode === 'y1' ? '최근 1년' : '이번 분기';
+  const unit = mode === 'cagr' ? 'cagr' : mode === 'y1' ? 'y1' : 'q';
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
       <View style={styles.top}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-          <Text style={T.display}>구루 랭킹</Text>
-          <Pill label={`${gurus.length}명`} tone="neutral" size="md" />
+          <Text style={T.display}>{t('rank.title')}</Text>
+          <Pill label={t('common.peopleCount', { n: gurus.length })} tone="neutral" size="md" />
         </View>
         <Text style={[T.micro, { marginTop: 8 }]}>
-          SEC 13F {f13.length}명 · Form 4 {f4g.length}명 · {data.latestReportDate}
+          {t('rank.sub', { n13: f13.length, n4: f4g.length, nc: congressMembers.length })}
         </Text>
 
         <View style={{ marginTop: 14 }}>
           <SegmentedPills
             tabs={[
-              { key: 'all', label: `전체 ${gurus.length}` },
-              { key: '13f', label: `13F ${f13.length}` },
-              { key: 'form4', label: `Form 4 ${f4g.length}` },
+              { key: 'all', label: t('rank.filter.all', { n: gurus.length }) },
+              { key: '13f', label: t('rank.filter.13f', { n: f13.length }) },
+              { key: 'form4', label: t('rank.filter.form4', { n: f4g.length }) },
+              { key: 'congress', label: t('rank.filter.congress', { n: congressMembers.length }) },
             ]}
             value={filter}
             onChange={setFilter}
           />
         </View>
 
-        {filter !== 'form4' ? (
+        {filter !== 'form4' && filter !== 'congress' ? (
           <View style={{ marginTop: 10 }}>
             <SegmentedPills
               tabs={[
-                { key: 'cagr', label: '공개 연평균' },
-                { key: 'y1', label: '13F 1년' },
-                { key: 'q', label: '분기' },
+                { key: 'cagr', label: t('rank.mode.cagr') },
+                { key: 'y1', label: t('rank.mode.y1') },
+                { key: 'q', label: t('rank.mode.q') },
               ]}
               value={mode}
               onChange={setMode}
@@ -93,98 +97,111 @@ export function RankingScreen({ go }: { go: (r: Route) => void }) {
 
         <Text style={[T.meta, { marginTop: 10, fontSize: 11.5 }]}>
           {filter === 'form4'
-            ? 'SEC Form 4에 신고된 내부자 보유 지분 가치 순입니다. Form 4는 변동 공시라 전체 지분이 아닐 수 있습니다.'
-            : mode === 'cagr'
-              ? '역사상 공개된 연평균 수익률 순입니다. 기간이 달라 같은 잣대는 아닙니다.'
-              : mode === 'y1'
-                ? '13F 상위 보유 종목을 금액 비중으로 가중한 최근 1년 가격 수익률입니다.'
-                : '6월 말 → 9월 말, 13F 상위 보유 종목의 분기 가격 수익률입니다.'}
+            ? t('rank.explain.form4')
+            : filter === 'congress'
+              ? t('rank.explain.congress')
+              : mode === 'cagr'
+                ? t('rank.explain.cagr')
+                : mode === 'y1'
+                  ? t('rank.explain.y1')
+                  : t('rank.explain.q')}
         </Text>
       </View>
 
-      <View style={{ paddingHorizontal: S.screenX, paddingTop: 14, gap: 8 }}>
-        {list.map((g, i) => {
-          const isF4 = filter === 'form4' || g.kind === 'form4';
-          const f4v = g.form4?.marketValue ?? null;
-          const main = isF4 ? f4v ?? null : value(g);
-          const r = g.return13f;
-          const sub = isF4
-            ? `${g.form4?.relationship ?? '내부자'}`
-            : mode === 'cagr'
-              ? `${g.cagrPeriod ?? '기간 미상'}`
-              : r == null
-                ? '13F 계산 불가'
-                : `표본 ${((mode === 'y1' ? r.coverageOneYear : r.coverageQuarter) * 100).toFixed(0)}%`;
-          const isFollow = follows.includes(g.id);
-          const medal = i === 0 ? C.amber : i === 1 ? '#CBD5E1' : i === 2 ? '#B45309' : C.textFaint;
-          const mainColor = isF4 ? C.text : main == null ? C.textFaint : main >= 0 ? C.greenBright : C.redBright;
-          return (
-            <Pressable
-              key={g.id}
-              onPress={() => go({ name: 'guru', id: g.id })}
-              accessibilityLabel={`${g.nameKo} 상세`}
-              style={({ pressed }) => [styles.card, pressed && { opacity: 0.8 }]}
-            >
-              <View style={{ width: 20 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: medal, fontVariant: ['tabular-nums'] }}>
-                  {i + 1}
-                </Text>
-              </View>
-              <Avatar name={g.nameEn || g.nameKo} guruId={g.id} size={42} />
-              <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={[T.h3, { fontSize: 14.5, flexShrink: 1 }]} numberOfLines={1}>
-                    {g.nameKo}
-                  </Text>
-                  {isF4 && filter !== 'form4' ? <Pill label="FORM 4" tone="amber" /> : null}
-                  {isFollow ? <Pill label="팔로잉" tone="green" /> : null}
+      {filter === 'congress' ? (
+        <View style={{ paddingHorizontal: S.screenX, paddingTop: 14 }}>
+          <Card pad={0}>
+            {congressMembers.map((m, i) => (
+              <CongressMemberRow
+                key={m.id}
+                member={m}
+                rank={i + 1}
+                lang={lang}
+                rule={i > 0}
+                onPress={() => go({ name: 'congress', id: m.id })}
+              />
+            ))}
+          </Card>
+        </View>
+      ) : (
+        <View style={{ paddingHorizontal: S.screenX, paddingTop: 14, gap: 8 }}>
+          {list.map((g, i) => {
+            const isF4 = filter === 'form4' || g.kind === 'form4';
+            const f4v = g.form4?.marketValue ?? null;
+            const main = isF4 ? f4v ?? null : value(g);
+            const r = g.return13f;
+            const sub = isF4
+              ? `${g.form4?.relationship ?? t('rank.insider')}`
+              : mode === 'cagr'
+                ? `${g.cagrPeriod ?? t('guru.periodUnknown')}`
+                : r == null
+                  ? t('rank.noCalc')
+                  : t('rank.sample', { n: ((mode === 'y1' ? r.coverageOneYear : r.coverageQuarter) * 100).toFixed(0) });
+            const isFollow = follows.includes(g.id);
+            const medal = i === 0 ? C.amber : i === 1 ? '#CBD5E1' : i === 2 ? '#B45309' : C.textFaint;
+            const mainColor = isF4 ? C.text : main == null ? C.textFaint : main >= 0 ? C.greenBright : C.redBright;
+            return (
+              <Pressable
+                key={g.id}
+                onPress={() => go({ name: 'guru', id: g.id })}
+                accessibilityLabel={`${guruName(g, lang)} — ${t('guru.title')}`}
+                style={({ pressed }) => [styles.card, pressed && { opacity: 0.8 }]}
+              >
+                <View style={{ width: 20 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: medal, fontVariant: ['tabular-nums'] }}>{i + 1}</Text>
                 </View>
-                <Text style={[T.meta, { marginTop: 3, fontSize: 11.5 }]} numberOfLines={1}>
-                  {g.fundShort} · {sub}
-                </Text>
-              </View>
-              <View style={{ alignItems: 'flex-end', minWidth: 70 }}>
-                <Text
-                  style={{
-                    fontSize: 20,
-                    fontWeight: '700',
-                    color: mainColor,
-                    fontVariant: ['tabular-nums'],
-                    letterSpacing: -0.4,
-                  }}
-                >
-                  {isF4
-                    ? compactUsd(main)
-                    : main == null
-                      ? '—'
-                      : `${main > 0 ? '+' : ''}${main}%`}
-                </Text>
-                <Text style={{ fontSize: 10, color: C.textFaint, marginTop: 2 }}>
-                  {isF4 ? '보유 지분' : unit}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
+                <Avatar name={g.nameEn || g.nameKo} guruId={g.id} size={42} />
+                <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={[T.h3, { fontSize: 14.5, flexShrink: 1 }]} numberOfLines={1}>
+                      {guruName(g, lang)}
+                    </Text>
+                    {isF4 && filter !== 'form4' ? <Pill label="FORM 4" tone="amber" /> : null}
+                    {isFollow ? <Pill label={t('rank.following')} tone="green" /> : null}
+                  </View>
+                  <Text style={[T.meta, { marginTop: 3, fontSize: 11.5 }]} numberOfLines={1}>
+                    {g.fundShort} · {sub}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'flex-end', minWidth: 70 }}>
+                  <Text
+                    style={{
+                      fontSize: 20,
+                      fontWeight: '700',
+                      color: mainColor,
+                      fontVariant: ['tabular-nums'],
+                      letterSpacing: -0.4,
+                    }}
+                  >
+                    {isF4 ? compactUsd(main) : main == null ? '—' : `${main > 0 ? '+' : ''}${main}%`}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: C.textFaint, marginTop: 2 }}>
+                    {isF4 ? t('rank.stake') : t(`rank.unit.${unit}`)}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
 
       <View style={styles.foot}>
-        <Text style={[T.meta, { fontSize: 11.5 }]}>
-          공개 연평균 {withCagr.length}명 · 13F 계산 {f13.filter((g) => g.return13f?.oneYear != null).length}명
-          {noData > 0 ? ` · 13F 계산 불가 ${noData}명` : ''} · Form 4 {f4g.length}명
-        </Text>
-        {noCagr.length > 0 ? (
-          <Text style={[T.meta, { marginTop: 6, fontSize: 11.5 }]}>
-            공개 수익률이 없는 {noCagr.length}명은 13F 계산값으로 줄을 세웁니다.
-          </Text>
-        ) : null}
-        <Text style={[T.meta, { marginTop: 6, fontSize: 11.5 }]}>
-          젠슨 황은 NVIDIA 13F와 개인 Form 4에 함께 있어 13F 32명 + Form 4 8명 = 39명입니다.
-        </Text>
-        <Text style={[T.meta, { marginTop: 6, fontSize: 11.5 }]}>
-          Form 4는 내부자가 자기 회사 주식을 사고팔 때 제출하는 공시입니다. 13F 펀드가 없는 창업자·CEO의
-          보유·거래를 보여 주며, 13F와 같은 잣대로 비교할 수는 없습니다.
-        </Text>
+        {filter === 'congress' ? (
+          <Text style={[T.meta, { fontSize: 11.5 }]}>{t('rank.foot.congress')}</Text>
+        ) : (
+          <>
+            <Text style={[T.meta, { fontSize: 11.5 }]}>
+              {t('rank.foot.cagr', { a: withCagr.length, b: f13.filter((g) => g.return13f?.oneYear != null).length })}
+              {noData > 0 ? t('rank.foot.noData', { n: noData }) : ''}
+              {t('rank.foot.form4', { n: f4g.length })}
+            </Text>
+            {noCagr.length > 0 ? (
+              <Text style={[T.meta, { marginTop: 6, fontSize: 11.5 }]}>{t('rank.foot.noCagr', { n: noCagr.length })}</Text>
+            ) : null}
+            <Text style={[T.meta, { marginTop: 6, fontSize: 11.5 }]}>{t('rank.foot.jensen')}</Text>
+            <Text style={[T.meta, { marginTop: 6, fontSize: 11.5 }]}>{t('rank.foot.form4Explain')}</Text>
+          </>
+        )}
       </View>
       <Disclaimer />
     </ScrollView>

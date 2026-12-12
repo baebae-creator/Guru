@@ -4,6 +4,7 @@
  * 도넛 차트·종목 배지 색이 모두 이 분류를 따른다.
  */
 import { SECTOR_COLORS } from '../theme';
+import type { Lang } from '../lib/i18n';
 
 const MAP: Record<string, string> = {
   // 정보기술
@@ -221,7 +222,9 @@ export const SECTOR_KO: Record<string, string> = {
   Other: '기타',
 };
 
-export const sectorLabel = (sector: string): string => SECTOR_KO[sector] ?? sector;
+/** 화면 표기용 섹터명. 영어 UI 에서는 원래 영어 이름을 그대로 쓴다. */
+export const sectorLabel = (sector: string, lang: Lang = 'ko'): string =>
+  lang === 'en' ? sector : SECTOR_KO[sector] ?? sector;
 
 export interface SectorSlice {
   sector: string;

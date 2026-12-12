@@ -6,8 +6,9 @@ import * as NavigationBar from 'expo-navigation-bar';
 import { ProModal } from './src/components/ProModal';
 import { Icon, type IconName } from './src/components/Icon';
 import { C } from './src/theme';
-import { StoreProvider } from './src/store';
+import { StoreProvider, useStore } from './src/store';
 import { configurePush } from './src/lib/push';
+import { useTranslate } from './src/lib/i18n';
 import { isTab, type Route, type Tab } from './src/nav';
 import { RadarScreen } from './src/screens/Radar';
 import { RankingScreen } from './src/screens/Ranking';
@@ -15,12 +16,14 @@ import { SearchScreen } from './src/screens/Search';
 import { GuruScreen } from './src/screens/Guru';
 import { StockScreen } from './src/screens/Stock';
 import { SettingsScreen } from './src/screens/Settings';
+import { CongressListScreen, CongressScreen } from './src/screens/Congress';
+import { Onboarding } from './src/screens/Onboarding';
 
-const TABS: { key: Tab; label: string; icon: IconName }[] = [
-  { key: 'radar', label: '홈', icon: 'home' },
-  { key: 'ranking', label: '랭킹', icon: 'trophy' },
-  { key: 'search', label: '검색', icon: 'search' },
-  { key: 'settings', label: '설정', icon: 'settings' },
+const TAB_KEYS: { key: Tab; labelKey: string; icon: IconName }[] = [
+  { key: 'radar', labelKey: 'tabs.home', icon: 'home' },
+  { key: 'ranking', labelKey: 'tabs.ranking', icon: 'trophy' },
+  { key: 'search', labelKey: 'tabs.search', icon: 'search' },
+  { key: 'settings', labelKey: 'tabs.settings', icon: 'settings' },
 ];
 
 // 웹에서 모달 안의 버튼에 브라우저 기본 포커스 테두리가 생기지 않게 한다(앱은 터치 우선).
@@ -39,15 +42,20 @@ function Shell() {
   const [stack, setStack] = useState<Route[]>([]);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { lang } = useStore();
+  const t = useTranslate(lang);
 
   // 인셋이 0으로 보고되는 예외(웹·측정 전 첫 프레임)에서도 헤더가 상태바에 붙지 않게 최소값을 둔다.
   const padTop = Platform.OS === 'web' ? 0 : Math.max(insets.top, MIN_TOP);
   const padBottom = Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 10);
 
-  const go = useCallback((r: Route) => {
-    setStack((s) => [...s, route]);
-    setRoute(r);
-  }, [route]);
+  const go = useCallback(
+    (r: Route) => {
+      setStack((s) => [...s, route]);
+      setRoute(r);
+    },
+    [route],
+  );
 
   const back = useCallback(() => {
     setStack((s) => {
@@ -57,9 +65,9 @@ function Shell() {
     });
   }, []);
 
-  const tab = (t: Tab) => () => {
+  const tab = (next: Tab) => () => {
     setStack([]);
-    setRoute({ name: t });
+    setRoute({ name: next });
   };
 
   const content = (() => {
@@ -76,6 +84,10 @@ function Shell() {
         return <GuruScreen id={route.id} go={go} back={back} />;
       case 'stock':
         return <StockScreen cusip={route.cusip} symbol={route.symbol} fallbackName={route.label} go={go} back={back} />;
+      case 'congressList':
+        return <CongressListScreen lang={lang} go={go} back={back} />;
+      case 'congress':
+        return <CongressScreen id={route.id} lang={lang} go={go} back={back} />;
     }
   })();
 
@@ -88,17 +100,18 @@ function Shell() {
         <View style={{ flex: 1 }}>{content}</View>
         {isTab(route) ? (
           <View style={[styles.tabbar, { paddingBottom: padBottom }]}>
-            {TABS.map((t) => {
-              const on = currentTab === t.key;
+            {TAB_KEYS.map((item) => {
+              const on = currentTab === item.key;
+              const label = t(item.labelKey);
               return (
                 <Pressable
-                  key={t.key}
-                  onPress={tab(t.key)}
+                  key={item.key}
+                  onPress={tab(item.key)}
                   style={styles.tab}
                   hitSlop={4}
-                  accessibilityLabel={`탭: ${t.label}`}
+                  accessibilityLabel={t('tab.a11y', { label })}
                 >
-                  <Icon name={t.icon} size={22} color={on ? C.text : C.textFaint} strokeWidth={on ? 2.1 : 1.8} />
+                  <Icon name={item.icon} size={22} color={on ? C.text : C.textFaint} strokeWidth={on ? 2.1 : 1.8} />
                   <Text
                     style={{
                       fontSize: 10,
@@ -108,7 +121,7 @@ function Shell() {
                       color: on ? C.text : C.textFaint,
                     }}
                   >
-                    {t.label}
+                    {label}
                   </Text>
                 </Pressable>
               );
@@ -119,6 +132,14 @@ function Shell() {
       </View>
     </View>
   );
+}
+
+/** 첫 실행 온보딩 → (완료 직후) Pro 안내 1회. 저장된 기기는 바로 본 화면으로 간다. */
+function Gate() {
+  const { ready, onboarded, lang, finishOnboarding } = useStore();
+  if (!ready) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
+  if (!onboarded) return <Onboarding lang={lang} onDone={finishOnboarding} />;
+  return <Shell />;
 }
 
 export default function App() {
@@ -141,7 +162,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StoreProvider>
-        <Shell />
+        <Gate />
       </StoreProvider>
     </SafeAreaProvider>
   );

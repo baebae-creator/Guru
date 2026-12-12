@@ -7,6 +7,8 @@
  * - 30초 메모리 캐시 + 진행 중 요청 공유로 탭을 빠르게 오가도 호출이 늘지 않는다.
  */
 
+import type { Forecast } from '../types';
+
 export type ChartRange = '1D' | '1W' | '1M' | '3M' | '1Y' | '5Y';
 
 export const RANGES: { key: ChartRange; range: string; interval: string; label: string }[] = [
@@ -197,6 +199,77 @@ export async function loadTreasury(coin: 'bitcoin' | 'ethereum'): Promise<Treasu
   }, 600_000);
 }
 
+/**
+ * 애널리스트 목표주가 컨센서스(공개 데이터).
+ * 서버(market-data `action=forecast`)가 Nasdaq → Yahoo 순으로 수집한다.
+ * 서버가 없거나 실패하면 Nasdaq 공개 API 를 직접 부른다(네이티브. 브라우저는 CORS 로 막힌다).
+ */
+export async function loadForecast(symbol: string): Promise<Forecast | null> {
+  const key = `forecast:${symbol.toUpperCase()}`;
+  return cachedJson(key, async () => {
+    try {
+      if (SUPABASE_URL) {
+        const json = (await getJson(`${FN}?${q({ action: 'forecast', symbol })}`)) as Forecast;
+        if (json && (json.targetMean != null || json.targetLow != null || json.targetHigh != null)) return json;
+      }
+    } catch {
+      // 서버가 막히면 아래 직접 호출로 넘어간다.
+    }
+    try {
+      const json = await getJson(`https://api.nasdaq.com/api/analyst/${encodeURIComponent(symbol)}/targetprice`);
+      return normalizeNasdaqForecast(json, symbol);
+    } catch {
+      return null;
+    }
+  }, 600_000);
+}
+
+/** Nasdaq 공개 컨센서스 응답을 앱 타입으로. 커버리지가 없으면 null. */
+function normalizeNasdaqForecast(json: any, symbol: string): Forecast | null {
+  const c = json?.data?.consensusOverview;
+  if (!c) return null;
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const low = num(c.lowPriceTarget);
+  const mean = num(c.priceTarget);
+  const high = num(c.highPriceTarget);
+  if (low == null && mean == null && high == null) return null;
+  const buys = num(c.buy);
+  const holds = num(c.hold);
+  const sells = num(c.sell);
+  const scenarios: Forecast['scenarios'] = [];
+  if (low != null) scenarios.push({ key: 'bear', price: low, upsidePct: null });
+  if (mean != null) scenarios.push({ key: 'base', price: mean, upsidePct: null });
+  if (high != null) scenarios.push({ key: 'bull', price: high, upsidePct: null });
+  const rating =
+    buys == null || holds == null || sells == null
+      ? null
+      : buys > holds + sells
+        ? 'Buy'
+        : sells > buys
+          ? 'Sell'
+          : 'Hold';
+  return {
+    symbol: String(json?.data?.symbol ?? symbol).toUpperCase(),
+    name: null,
+    currency: 'USD',
+    price: null,
+    asOf: null,
+    targetLow: low,
+    targetMean: mean,
+    targetHigh: high,
+    upsidePct: null,
+    analysts: buys != null || holds != null || sells != null ? (buys ?? 0) + (holds ?? 0) + (sells ?? 0) : null,
+    buys,
+    holds,
+    sells,
+    rating,
+    scenarios,
+    source: 'Nasdaq analyst consensus',
+    fetchedAt: new Date().toISOString(),
+    note: null,
+  };
+}
+
 /** 프록시 없이 Yahoo 를 직접 부를 때 같은 모양으로 맞춘다(웹 개발용). */
 function normalizeDirect(json: any, range: string, interval: string): MarketChart {
   const r = json?.chart?.result?.[0];
@@ -260,7 +333,7 @@ export function priceText(v: number | null | undefined, currency?: string | null
   if (v == null || Number.isNaN(v)) return '—';
   const digits = priceDigits(v);
   if (isKrw(currency)) {
-    return `${v.toLocaleString('ko-KR', { minimumFractionDigits: digits, maximumFractionDigits: digits })}원`;
+    return `₩${v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
   }
   return `$${v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
@@ -270,7 +343,7 @@ export function amountText(v: number | null | undefined, currency?: string | nul
   const sign = v > 0 ? '+' : v < 0 ? '−' : '';
   const abs = Math.abs(v);
   const digits = priceDigits(abs);
-  if (isKrw(currency)) return `${sign}${abs.toLocaleString('ko-KR', { maximumFractionDigits: 0 })}원`;
+  if (isKrw(currency)) return `${sign}₩${abs.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
   return `${sign}$${abs.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 

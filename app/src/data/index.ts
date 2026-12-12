@@ -2,6 +2,7 @@ import type { Dataset, Guru, Stock } from '../types';
 import raw from './gurus_13f.json';
 import rawForm4 from './form4_gurus.json';
 import { koName } from './ko';
+import { quarterLabel, type Lang } from '../lib/i18n';
 
 const base = raw as unknown as Dataset;
 
@@ -229,12 +230,13 @@ export const stockByCusip = (cusip: string): Stock | undefined => {
   return { ...s, holders: [...s.holders].sort((a, b) => b.weight - a.weight) };
 };
 
-export function latestLabel(): string {
-  const d = data.latestReportDate;
-  const [y, m] = d.split('-');
-  const q = Math.floor((Number(m) - 1) / 3) + 1;
-  return `${y}년 ${q}분기 13F`;
+export function latestLabel(lang: Lang = 'en'): string {
+  return quarterLabel(lang, data.latestReportDate);
 }
+
+/** 화면에 쓰는 구루 이름(영어 UI 에서는 영어 이름). */
+export const guruName = (g: Guru | undefined, lang: Lang): string =>
+  !g ? '—' : lang === 'en' ? g.nameEn || g.nameKo : g.nameKo || g.nameEn;
 
 export function reportLabel(d: string | null | undefined): string {
   if (!d) return '—';

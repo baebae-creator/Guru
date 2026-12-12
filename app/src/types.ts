@@ -168,3 +168,103 @@ export interface Dataset {
   bulk: BulkChange[];
   warnings: string[];
 }
+
+/* ── 미 의회 거래 공시(STOCK Act) ─────────────────────────────────────── */
+
+/** 하원 Clerk / 상원 eFD 의 정기 거래 보고(PTR) 한 줄. 필드는 JSON 크기를 줄이려 짧게 쓴다. */
+export interface CongressTrade {
+  /** 의원 id(바이오가이드 소문자) */
+  m: string;
+  /** 거래일(YYYY-MM-DD) */
+  d: string | null;
+  /** 공시 제출일(YYYY-MM-DD) */
+  f: string | null;
+  k: 'buy' | 'sell' | 'exchange';
+  /** 티커(없으면 채권·펀드·비상장) */
+  t: string | null;
+  /** 자산명(공시 원문을 44자로 자름) */
+  a: string;
+  /** 자산 종류 코드(ST 주식, OP 옵션, GS 국채·지방채, MF 펀드 …) */
+  at: string | null;
+  /** 공시된 금액 구간 하한·상한(달러) */
+  lo: number;
+  hi: number;
+  /** 소유자(SP 본인, JT 공동, DC 배우자·자녀) */
+  o: string;
+  /** 공시 원문 URL */
+  u: string;
+}
+
+export interface CongressTicker {
+  t: string;
+  buys: number;
+  sells: number;
+  value: number;
+}
+
+export interface CongressMember {
+  id: string;
+  bioguide: string;
+  nameEn: string;
+  nameKo: string;
+  party: string;
+  partyName: string;
+  state: string;
+  district: string | null;
+  chamber: 'House' | 'Senate';
+  /** CA11 / PA 처럼 화면에 쓰는 지역 표기 */
+  chamberState: string;
+  trades: number;
+  buys: number;
+  sells: number;
+  /** 공시 구간 중간값 합(추정) */
+  volume: number;
+  lastTrade: string | null;
+  lastFiling: string | null;
+  tickers: CongressTicker[];
+  photo: string | null;
+}
+
+export interface CongressData {
+  generatedAt: string;
+  source: string;
+  year: number;
+  stats: Record<string, { filings: number; scanned: number; trades: number }>;
+  members: CongressMember[];
+  trades: CongressTrade[];
+  tradeCount: number;
+}
+
+/* ── 애널리스트 목표주가(공개 컨센서스) ──────────────────────────────── */
+
+export interface ForecastScenario {
+  key: 'bear' | 'base' | 'bull';
+  price: number;
+  /** 현재가 대비 % */
+  upsidePct: number | null;
+}
+
+export interface Forecast {
+  symbol: string;
+  name: string | null;
+  currency: string;
+  price: number | null;
+  asOf: string | null;
+  targetLow: number | null;
+  targetMean: number | null;
+  targetHigh: number | null;
+  /** 평균 목표주가의 현재가 대비 % */
+  upsidePct: number | null;
+  /** 목표주가를 낸 애널리스트 수(없으면 매수/보유/매도 합) */
+  analysts: number | null;
+  buys: number | null;
+  holds: number | null;
+  sells: number | null;
+  /** Buy / Hold / Sell / Strong Buy 등 원문 표기 */
+  rating: string | null;
+  scenarios: ForecastScenario[];
+  source: string;
+  fetchedAt: string;
+  /** 데이터가 없을 때 이유(커버리지 없음 등) */
+  note?: string | null;
+}

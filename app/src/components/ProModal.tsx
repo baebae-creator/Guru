@@ -2,47 +2,36 @@ import React, { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, S, T } from '../theme';
-import { OFFERS, purchasePro, type PlanId } from '../lib/pro';
-import { PLANS, YEARLY_SAVE_PCT, useStore } from '../store';
+import { OFFERS, purchasePro } from '../lib/pro';
+import { PLANS, YEARLY_SAVE_PCT, planPriceLabel, trialDaysLeft, useStore, type PlanId } from '../store';
+import { useTranslate } from '../lib/i18n';
 import { Btn, Pill } from './UI';
 import { Icon } from './Icon';
 
 const HEADLINE: Record<string, { kicker: string; title: string; body: string }> = {
-  follow: {
-    kicker: '무료 팔로우 1명',
-    title: '두 번째 구루부터는 Pro가 필요합니다',
-    body: '무료 버전에서는 구루 한 명만 팔로우할 수 있습니다. Pro는 인원 제한 없이 팔로우합니다.',
-  },
-  search: {
-    kicker: '무료 검색 하루 2회',
-    title: '오늘 검색 2회를 다 썼습니다',
-    body: 'Pro는 종목 검색을 하루 횟수 제한 없이 쓸 수 있습니다.',
-  },
-  radar: {
-    kicker: '레이더 전체 열람',
-    title: '동시 매수 레이더 전체는 Pro입니다',
-    body: '무료 버전은 상위 구루 동시 매수 상위 종목만 보여 드립니다.',
-  },
-  alerts: {
-    kicker: '13F 변동 · 급등락 알림',
-    title: '알림은 Pro 기능입니다',
-    body: '구루가 사거나 팔 때, 관심 종목이 5% 넘게 오르내릴 때, 대량지분 공시가 나올 때 바로 알려 드립니다.',
-  },
-  general: {
-    kicker: '구루픽 Pro',
-    title: '구루의 매매를 놓치지 않게',
-    body: '무제한 팔로우, 무제한 검색, 레이더 전체, 매수·매도·급등락 푸시, 광고 제거.',
-  },
+  follow: { kicker: 'pro.kicker.follow', title: 'pro.title.follow', body: 'pro.body.follow' },
+  search: { kicker: 'pro.kicker.search', title: 'pro.title.search', body: 'pro.body.search' },
+  radar: { kicker: 'pro.kicker.radar', title: 'pro.title.radar', body: 'pro.body.radar' },
+  alerts: { kicker: 'pro.kicker.alerts', title: 'pro.title.alerts', body: 'pro.body.alerts' },
+  intro: { kicker: 'pro.kicker.general', title: 'pro.trialHeadline', body: 'pro.trialBody' },
+  general: { kicker: 'pro.kicker.general', title: 'pro.title.general', body: 'pro.body.general' },
 };
 
+/**
+ * Pro 페이월. 세 가지 티어(월·연·평생)와 7일 무료 체험을 함께 보여 준다.
+ * 온보딩 직후에는 intro 사유로 한 번 뜨고 닫을 수 있다.
+ */
 export function ProModal() {
-  const { proModal, closePro, setPro, pro } = useStore();
+  const { proModal, closePro, setPro, pro, startTrial, trialStart, lang } = useStore();
+  const t = useTranslate(lang);
   const insets = useSafeAreaInsets();
   const [plan, setPlan] = useState<PlanId>('yearly');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const open = proModal != null;
   const head = HEADLINE[proModal ?? 'general'] ?? HEADLINE.general;
+  const trialLeft = trialDaysLeft(trialStart);
+  const intro = proModal === 'intro';
 
   const buy = async () => {
     setBusy(true);
@@ -53,8 +42,13 @@ export function ProModal() {
       setPro(true);
       closePro();
     } else if (r === 'failed') {
-      setErr('결제가 완료되지 않았습니다. 스토어 빌드에서는 실제 인앱결제로 연결됩니다.');
+      setErr(t('pro.failed'));
     }
+  };
+
+  const start = () => {
+    startTrial();
+    closePro();
   };
 
   return (
@@ -63,54 +57,82 @@ export function ProModal() {
         <View style={[styles.sheet, { paddingBottom: 18 + (Platform.OS === 'web' ? 0 : insets.bottom) }]} nativeID="gf-pro-sheet">
           <View style={styles.grabber} />
           <View style={styles.head}>
-            <Pill label={head.kicker} tone="amber" />
-            <Text style={[T.h1, { marginTop: 12 }]}>{head.title}</Text>
-            <Text style={[T.bodySm, { marginTop: 8, lineHeight: 20 }]}>{head.body}</Text>
+            <Pill label={t(head.kicker)} tone="amber" />
+            <Text style={[T.h1, { marginTop: 12 }]}>{t(head.title)}</Text>
+            <Text style={[T.bodySm, { marginTop: 8, lineHeight: 20 }]}>{t(head.body)}</Text>
+            {intro ? (
+              <View style={{ flexDirection: 'row', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+                <Pill label={t('sub.trialBadge')} tone="green" />
+                <Pill label={`${YEARLY_SAVE_PCT}% OFF`} tone="amber" />
+              </View>
+            ) : null}
           </View>
 
           <View style={{ paddingHorizontal: S.screenX, gap: 8 }}>
             {OFFERS.map((o) => {
               const on = o.plan === plan;
+              const title = o.plan === 'monthly' ? t('pro.planMonthly') : o.plan === 'yearly' ? t('pro.planYearly') : t('pro.planLifetime');
+              const perks =
+                o.plan === 'monthly'
+                  ? t('pro.planMonthlyPerks')
+                  : o.plan === 'yearly'
+                    ? lang === 'ko'
+                      ? `월 ${Math.round(PLANS.yearly.krw / 12).toLocaleString('en-US')}원꼴 · 모든 Pro 기능`
+                      : t('pro.planYearlyPerks')
+                    : t('pro.planLifetimePerks');
               return (
                 <Pressable
                   key={o.plan}
                   onPress={() => setPlan(o.plan)}
                   focusable={false}
-                  accessibilityLabel={o.plan === 'monthly' ? '월 구독 선택' : '연 구독 선택'}
+                  accessibilityLabel={title}
                   style={[
                     styles.plan,
                     { borderColor: on ? C.amber : C.border, backgroundColor: on ? C.amberBg : C.surfaceAlt },
                   ]}
                 >
-                  <View style={[styles.radio, on && { borderColor: C.amber }]}>
-                    {on ? <View style={styles.radioDot} /> : null}
-                  </View>
+                  <View style={[styles.radio, on && { borderColor: C.amber }]}>{on ? <View style={styles.radioDot} /> : null}</View>
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>
-                        {o.plan === 'monthly' ? '월 구독' : '연 구독'}
-                      </Text>
-                      {o.plan === 'yearly' ? <Pill label={`${YEARLY_SAVE_PCT}% 할인`} tone="green" /> : null}
+                      <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>{title}</Text>
+                      {o.plan === 'yearly' ? <Pill label={t('sub.save')} tone="green" /> : null}
+                      {o.plan === 'lifetime' ? <Pill label={t('sub.oneTime')} tone="purple" /> : null}
                     </View>
                     <Text style={[T.meta, { marginTop: 4, fontSize: 11.5 }]} numberOfLines={1}>
-                      {o.perks.slice(0, 2).join(' · ')}
+                      {perks}
                     </Text>
                   </View>
-                  <Text style={{ fontSize: 15, fontWeight: '700', color: C.text, fontVariant: ['tabular-nums'] }}>{o.label}</Text>
+                  <Text style={{ fontSize: 15, fontWeight: '700', color: C.text, fontVariant: ['tabular-nums'] }}>
+                    {planPriceLabel(o.plan, lang)}
+                  </Text>
                 </Pressable>
               );
             })}
           </View>
 
           <View style={{ paddingHorizontal: S.screenX, paddingTop: 14, gap: 8 }}>
-            <Btn
-              label={busy ? '결제 중…' : `${PLANS[plan].label}으로 구독`}
-              variant="amber"
-              onPress={buy}
-              disabled={busy}
-              icon="trendUp"
-            />
-            <Btn label="닫기" variant="quiet" onPress={closePro} />
+            {plan === 'lifetime' ? (
+              <Btn label={t('pro.lifetimeCta', { price: planPriceLabel('lifetime', lang) })} variant="amber" onPress={buy} disabled={busy} icon="trendUp" />
+            ) : trialLeft <= 0 ? (
+              <>
+                <Btn label={t('pro.trialCta')} variant="amber" onPress={start} icon="trendUp" />
+                <Btn
+                  label={busy ? t('pro.busy') : t('pro.subscribeCta', { price: planPriceLabel(plan, lang) })}
+                  variant="outline"
+                  onPress={buy}
+                  disabled={busy}
+                />
+              </>
+            ) : (
+              <Btn
+                label={busy ? t('pro.busy') : t('pro.subscribeCta', { price: planPriceLabel(plan, lang) })}
+                variant="amber"
+                onPress={buy}
+                disabled={busy}
+                icon="trendUp"
+              />
+            )}
+            <Btn label={t('common.close')} variant="quiet" onPress={closePro} />
           </View>
           {err ? <Text style={{ fontSize: 11.5, color: C.redBright, paddingHorizontal: S.screenX, paddingTop: 8 }}>{err}</Text> : null}
           {__DEV__ && !pro ? (
@@ -120,16 +142,16 @@ export function ProModal() {
                 closePro();
               }}
               style={{ padding: 12, alignItems: 'center' }}
-              accessibilityLabel="테스트용 Pro 전환"
+              accessibilityLabel={t('pro.testToggle')}
             >
-              <Text style={{ fontSize: 11, color: C.textFaint }}>테스트용: 결제 없이 이 기기만 Pro로 전환</Text>
+              <Text style={{ fontSize: 11, color: C.textFaint }}>{t('pro.testToggle')}</Text>
             </Pressable>
           ) : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingTop: 4 }}>
             <Icon name="lock" size={11} color={C.textFaint} />
-            <Text style={{ fontSize: 10, color: C.textFaint }}>스토어 계정에 청구 · 해지 전까지 자동 갱신</Text>
+            <Text style={{ fontSize: 10, color: C.textFaint }}>{t('pro.billing')}</Text>
           </View>
-          <Text style={styles.fine}>정보 제공 서비스로 투자 권유가 아닙니다.</Text>
+          <Text style={styles.fine}>{t('pro.fine')}</Text>
         </View>
       </View>
     </Modal>

@@ -1,21 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { C, S, T } from '../theme';
-import {
-  Avatar,
-  Card,
-  Disclaimer,
-  Empty,
-  IconButton,
-  Pill,
-  SectionTitle,
-  TickerBadge,
-} from '../components/UI';
+import { Avatar, Card, Disclaimer, Empty, IconButton, Pill, SectionTitle, TickerBadge } from '../components/UI';
 import { Icon } from '../components/Icon';
-import { compactName, data, guruNameEn, rankedGurus, searchStocks, topByHolders } from '../data';
+import { compactName, data, guruName, rankedGurus, searchStocks, topByHolders } from '../data';
 import { koName, searchKo } from '../data/ko';
 import { sectorOf } from '../data/sectors';
 import { loadQuotes, percentText, priceText, searchMarket, type MarketChart, type MarketHit } from '../lib/market';
+import { useTranslate, type Lang } from '../lib/i18n';
 import { useStore } from '../store';
 import type { Route } from '../nav';
 
@@ -32,10 +24,14 @@ interface Row {
   type?: string;
 }
 
-const POPULAR = ['삼성전자', '엔비디아', 'MSTR', '테슬라', '비트코인', '이더리움', '코스피'];
+const POPULAR: Record<Lang, string[]> = {
+  en: ['NVDA', 'AAPL', 'MSTR', 'TSLA', 'Bitcoin', 'Ethereum', 'S&P 500'],
+  ko: ['삼성전자', '엔비디아', 'MSTR', '테슬라', '비트코인', '이더리움', '코스피'],
+};
 
 export function SearchScreen({ go }: { go: (r: Route) => void }) {
-  const { consumeSearch, removeRecent, recent, pro, searchesLeft, openPro, isWatched, toggleWatch } = useStore();
+  const { consumeSearch, removeRecent, recent, proActive, searchesLeft, openPro, isWatched, toggleWatch, lang } = useStore();
+  const t = useTranslate(lang);
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [remote, setRemote] = useState<MarketHit[]>([]);
@@ -52,7 +48,7 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
     }
     let alive = true;
     setLoading(true);
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       searchMarket(q).then((r) => {
         if (!alive) return;
         setRemote(r);
@@ -61,7 +57,7 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
     }, 260);
     return () => {
       alive = false;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
   }, [query]);
 
@@ -71,13 +67,13 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
       key: s.ticker ?? s.cusip,
       symbol: s.ticker,
       cusip: s.cusip,
-      name: koName(s.ticker) ?? compactName(s.issuer),
+      name: lang === 'en' ? compactName(s.issuer) : koName(s.ticker) ?? compactName(s.issuer),
       sub: compactName(s.issuer),
       holders: s.holderCount,
       sector: sectorOf(s.ticker, s.issuer),
       type: s.ticker?.includes('.KS') ? 'KOSPI' : 'US',
     }));
-  }, [query]);
+  }, [query, lang]);
 
   const dictRows: Row[] = useMemo(() => {
     if (!query.trim()) return [];
@@ -89,15 +85,15 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
       out.push({
         key: e.s,
         symbol: e.s,
-        name: e.ko[0],
-        sub: e.en,
+        name: lang === 'en' ? e.en : e.ko[0],
+        sub: lang === 'en' ? e.ko[0] : e.en,
         exchange: e.s.includes('.KS') ? 'KOSPI' : e.s.includes('.KQ') ? 'KOSDAQ' : 'US',
         sector: e.sector,
         type: e.type,
       });
     }
     return out;
-  }, [query, localRows]);
+  }, [query, localRows, lang]);
 
   const rows: Row[] = useMemo(() => {
     const seen = new Set<string>();
@@ -113,8 +109,8 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
       out.push({
         key: h.symbol,
         symbol: h.symbol,
-        name: h.nameKo ?? h.name,
-        sub: h.nameKo ? h.name : '',
+        name: lang === 'en' ? h.name : h.nameKo ?? h.name,
+        sub: lang === 'en' ? h.nameKo ?? '' : h.name,
         holders: 0,
         exchange: h.exchangeName || h.exchange,
         sector: h.sector,
@@ -122,7 +118,7 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
       });
     }
     return out.slice(0, 20);
-  }, [localRows, dictRows, remote]);
+  }, [localRows, dictRows, remote, lang]);
 
   const quoteKey = rows
     .map((r) => r.symbol)
@@ -157,7 +153,6 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
   }, [query]);
 
   const leaders = topByHolders(5);
-  const done = !loading;
 
   const run = (q: string) => {
     const v = q.trim();
@@ -178,8 +173,8 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
       <View style={{ paddingHorizontal: S.screenX, paddingTop: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={T.display}>종목 검색</Text>
-          <IconButton name="bell" onPress={() => go({ name: 'settings' })} accessibilityLabel="알림" />
+          <Text style={T.display}>{t('search.title')}</Text>
+          <IconButton name="bell" onPress={() => go({ name: 'settings' })} accessibilityLabel={t('notif.status')} />
         </View>
 
         <View style={styles.field}>
@@ -191,13 +186,13 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
               setQuery(v);
             }}
             onSubmitEditing={() => setQuery(text)}
-            placeholder="삼성전자, 엔비디아, MSTR, AAPL"
+            placeholder={t('search.placeholder')}
             placeholderTextColor={C.textFaint}
             style={styles.input}
             returnKeyType="search"
             autoCorrect={false}
             autoCapitalize="none"
-            accessibilityLabel="종목 검색"
+            accessibilityLabel={t('search.a11y')}
           />
           {text ? (
             <Pressable
@@ -206,7 +201,7 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
                 setQuery('');
               }}
               hitSlop={8}
-              accessibilityLabel="입력 지우기"
+              accessibilityLabel={t('search.clear')}
             >
               <Icon name="close" size={16} color={C.textFaint} strokeWidth={2.2} />
             </Pressable>
@@ -214,15 +209,15 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
         </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
           <Text style={[T.meta, { fontSize: 11.5 }]}>
-            {pro
-              ? 'Pro · 검색 제한 없음'
+            {proActive
+              ? t('search.pro')
               : searchesLeft > 0
-                ? `무료 검색 ${searchesLeft}회 남음 · 결과를 열 때 1회`
-                : '무료 검색을 다 썼습니다 · 하루 2회'}
+                ? t('search.left', { n: searchesLeft })
+                : t('search.used')}
           </Text>
-          {!pro ? (
+          {!proActive ? (
             <Pressable onPress={() => openPro('search')} hitSlop={6}>
-              <Text style={{ fontSize: 11.5, color: C.greenBright, fontWeight: '700' }}>무제한으로 →</Text>
+              <Text style={{ fontSize: 11.5, color: C.greenBright, fontWeight: '700' }}>{t('search.unlimited')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -232,14 +227,14 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
         <>
           {recent.length > 0 ? (
             <View style={{ paddingHorizontal: S.screenX }}>
-              <SectionTitle label="RECENT SEARCHES · 최근 검색" />
+              <SectionTitle label={t('search.recent')} />
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {recent.map((r) => (
                   <View key={r} style={styles.chip}>
                     <Pressable onPress={() => run(r)} hitSlop={4}>
                       <Text style={{ fontSize: 12.5, color: C.text, fontWeight: '600' }}>{r}</Text>
                     </Pressable>
-                    <Pressable onPress={() => removeRecent(r)} hitSlop={8} accessibilityLabel={`${r} 지우기`}>
+                    <Pressable onPress={() => removeRecent(r)} hitSlop={8} accessibilityLabel={`${r} — ${t('search.clear')}`}>
                       <Icon name="close" size={13} color={C.textFaint} strokeWidth={2.2} />
                     </Pressable>
                   </View>
@@ -249,9 +244,9 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
           ) : null}
 
           <View style={{ paddingHorizontal: S.screenX }}>
-            <SectionTitle label="많이 찾는 종목" />
+            <SectionTitle label={t('search.popular')} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {POPULAR.map((p) => (
+              {POPULAR[lang].map((p) => (
                 <Pressable key={p} onPress={() => run(p)} style={styles.popular}>
                   <Text style={{ fontSize: 12.5, fontWeight: '600', color: C.text }}>{p}</Text>
                 </Pressable>
@@ -260,7 +255,7 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
           </View>
 
           <View style={{ paddingHorizontal: S.screenX }}>
-            <SectionTitle label="구루가 가장 많이 가진 종목" />
+            <SectionTitle label={t('search.mostHeld')} />
             <Card pad={0}>
               {leaders.map((s, i) => {
                 const watched = isWatched(s.ticker ?? s.cusip);
@@ -270,23 +265,30 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
                     <View style={styles.row}>
                       <Pressable
                         style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
-                        onPress={() => go({ name: 'stock', cusip: s.cusip, symbol: s.ticker, label: koName(s.ticker) ?? compactName(s.issuer) })}
-                        accessibilityLabel={`${compactName(s.issuer)} 종목`}
+                        onPress={() =>
+                          go({
+                            name: 'stock',
+                            cusip: s.cusip,
+                            symbol: s.ticker,
+                            label: lang === 'en' ? compactName(s.issuer) : koName(s.ticker) ?? compactName(s.issuer),
+                          })
+                        }
+                        accessibilityLabel={`${compactName(s.issuer)}`}
                       >
                         <TickerBadge ticker={s.ticker} sector={sectorOf(s.ticker, s.issuer)} size={34} />
                         <View style={{ flex: 1, marginLeft: 11 }}>
                           <Text style={[T.h3, { fontSize: 14 }]} numberOfLines={1}>
-                            {koName(s.ticker) ?? compactName(s.issuer)}
+                            {lang === 'en' ? compactName(s.issuer) : koName(s.ticker) ?? compactName(s.issuer)}
                           </Text>
                           <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>
-                            {s.ticker ?? '—'} · {s.holderCount}명 보유
+                            {s.ticker ?? '—'} · {t('common.holders', { n: s.holderCount })}
                           </Text>
                         </View>
                       </Pressable>
                       <Pressable
                         onPress={() => toggleWatch(s.ticker ?? s.cusip)}
                         hitSlop={6}
-                        accessibilityLabel={`${compactName(s.issuer)} 관심 종목`}
+                        accessibilityLabel={`${compactName(s.issuer)} — ${t('stock.watch')}`}
                         style={[styles.plus, watched && { backgroundColor: C.greenBg, borderColor: 'transparent' }]}
                       >
                         <Icon name={watched ? 'check' : 'plus'} size={15} color={watched ? C.greenBright : C.textSub} strokeWidth={2.3} />
@@ -299,7 +301,7 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
           </View>
 
           <View style={{ paddingHorizontal: S.screenX }}>
-            <SectionTitle label="많이 찾는 구루" />
+            <SectionTitle label={t('search.popularGurus')} />
             <Card pad={0}>
               {rankedGurus()
                 .slice(0, 4)
@@ -309,16 +311,19 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
                     <Pressable
                       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
                       onPress={() => go({ name: 'guru', id: g.id })}
-                      accessibilityLabel={`${g.nameKo} 상세`}
+                      accessibilityLabel={`${guruName(g, lang)} — ${t('guru.title')}`}
                     >
                       <Avatar name={g.nameEn || g.nameKo} guruId={g.id} size={38} />
                       <View style={{ flex: 1, marginLeft: 11 }}>
-                        <Text style={[T.h3, { fontSize: 14 }]}>{g.nameKo}</Text>
+                        <Text style={[T.h3, { fontSize: 14 }]}>{guruName(g, lang)}</Text>
                         <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]} numberOfLines={1}>
                           {g.fund}
                         </Text>
                       </View>
-                      <Pill label={g.kind === 'form4' ? 'FORM 4' : g.cagr != null ? `연 ${g.cagr}%` : '13F'} tone={g.kind === 'form4' ? 'amber' : g.cagr != null ? 'green' : 'neutral'} />
+                      <Pill
+                        label={g.kind === 'form4' ? 'FORM 4' : g.cagr != null ? `${t('rank.unit.cagr')} ${g.cagr}%` : '13F'}
+                        tone={g.kind === 'form4' ? 'amber' : g.cagr != null ? 'green' : 'neutral'}
+                      />
                     </Pressable>
                   </View>
                 ))}
@@ -330,20 +335,17 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
           {loading && rows.length === 0 ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 22 }}>
               <ActivityIndicator size="small" color={C.greenBright} />
-              <Text style={[T.meta, { fontSize: 12 }]}>전체 시장에서 찾는 중…</Text>
+              <Text style={[T.meta, { fontSize: 12 }]}>{t('search.searching')}</Text>
             </View>
           ) : null}
 
-          {done && rows.length === 0 && guruHits.length === 0 ? (
-            <Empty
-              title="검색 결과가 없습니다"
-              body={`'${query}'와 맞는 종목·구루를 찾지 못했습니다. 티커(NVDA)나 한글 이름(삼성전자)으로 다시 시도해 보세요.`}
-            />
+          {!loading && rows.length === 0 && guruHits.length === 0 ? (
+            <Empty title={t('search.none')} body={t('search.noneBody', { q: query })} />
           ) : null}
 
           {rows.length > 0 ? (
             <>
-              <SectionTitle label={`COMPANIES · 종목 ${rows.length}건`} />
+              <SectionTitle label={t('search.companies', { n: rows.length })} />
               <Card pad={0}>
                 {rows.map((r, i) => {
                   const watched = isWatched(r.key);
@@ -357,7 +359,7 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
                         <Pressable
                           style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
                           onPress={() => openStock(r)}
-                          accessibilityLabel={`${r.name} 종목`}
+                          accessibilityLabel={r.name}
                         >
                           <TickerBadge ticker={r.symbol ?? r.name.slice(0, 4)} sector={r.sector ?? sectorOf(r.symbol, r.sub || r.name)} size={34} />
                           <View style={{ flex: 1, marginLeft: 11, marginRight: 8 }}>
@@ -365,7 +367,7 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
                               <Text style={[T.h3, { fontSize: 14, flexShrink: 1 }]} numberOfLines={1}>
                                 {r.name}
                               </Text>
-                              {r.holders ? <Pill label={`구루 ${r.holders}명`} tone="green" /> : null}
+                              {r.holders ? <Pill label={t('search.holdersBadge', { n: r.holders })} tone="green" /> : null}
                             </View>
                             <Text style={[T.meta, { marginTop: 2, fontSize: 11 }]} numberOfLines={1}>
                               {r.symbol ?? '—'}
@@ -385,14 +387,16 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
                               </Text>
                             </>
                           ) : (
-                            <Text style={{ fontSize: 10, color: C.textFaint }}>{r.type === 'ETF' ? 'ETF' : r.type === 'INDEX' ? '지수' : ''}</Text>
+                            <Text style={{ fontSize: 10, color: C.textFaint }}>
+                              {r.type === 'ETF' ? t('stock.etf') : r.type === 'INDEX' ? t('stock.index') : ''}
+                            </Text>
                           )}
                         </View>
 
                         <Pressable
                           onPress={() => toggleWatch(r.key)}
                           hitSlop={6}
-                          accessibilityLabel={`${r.name} 관심 종목`}
+                          accessibilityLabel={`${r.name} — ${t('stock.watch')}`}
                           style={[styles.plus, { marginLeft: 9 }, watched && { backgroundColor: C.greenBg, borderColor: 'transparent' }]}
                         >
                           <Icon name={watched ? 'check' : 'plus'} size={14} color={watched ? C.greenBright : C.textSub} strokeWidth={2.3} />
@@ -407,7 +411,7 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
 
           {guruHits.length > 0 ? (
             <>
-              <SectionTitle label={`GURUS · 구루 ${guruHits.length}명`} />
+              <SectionTitle label={t('search.gurus', { n: guruHits.length })} />
               <Card pad={0}>
                 {guruHits.map((g, i) => (
                   <View key={g.id}>
@@ -415,20 +419,20 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
                     <Pressable
                       style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
                       onPress={() => go({ name: 'guru', id: g.id })}
-                      accessibilityLabel={`${g.nameKo} 상세`}
+                      accessibilityLabel={`${guruName(g, lang)} — ${t('guru.title')}`}
                     >
                       <Avatar name={g.nameEn || g.nameKo} guruId={g.id} size={38} />
                       <View style={{ flex: 1, marginLeft: 11 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Text style={[T.h3, { fontSize: 14 }]}>{g.nameKo}</Text>
+                          <Text style={[T.h3, { fontSize: 14 }]}>{guruName(g, lang)}</Text>
                           {g.kind === 'form4' ? <Pill label="FORM 4" tone="amber" /> : null}
                         </View>
                         <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]} numberOfLines={1}>
-                          {g.fundShort} · {g.kind === 'form4' ? '내부자 공시' : `랭킹 ${g.rank}위`}
+                          {g.fundShort} · {g.kind === 'form4' ? t('search.insider') : t('guru.rank', { n: g.rank })}
                         </Text>
                       </View>
                       <Pill
-                        label={g.kind === 'form4' ? '내부자' : g.cagr != null ? `공개 ${g.cagr}%` : '13F'}
+                        label={g.kind === 'form4' ? t('search.insider') : g.cagr != null ? t('search.reported', { n: g.cagr }) : '13F'}
                         tone={g.kind === 'form4' ? 'amber' : g.cagr != null ? 'green' : 'neutral'}
                       />
                     </Pressable>
@@ -441,7 +445,7 @@ export function SearchScreen({ go }: { go: (r: Route) => void }) {
       )}
 
       <Text style={[T.meta, { paddingHorizontal: S.screenX, paddingTop: 18, fontSize: 11.5 }]}>
-        {data.stocks.length}개 13F 종목 · {data.gurusWithData}개 펀드 공시 기준 · 그 외 종목은 Yahoo Finance 검색
+        {t('search.footer', { stocks: data.stocks.length, funds: data.gurusWithData })}
       </Text>
       <Disclaimer />
     </ScrollView>

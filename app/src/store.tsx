@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { tickerForCusip } from './data';
+import { detectLang, type Lang } from './lib/i18n';
 import {
   pushStateLabel,
   removeSubscription,
@@ -11,17 +12,43 @@ import {
 export const FREE_FOLLOW_LIMIT = 1;
 export const FREE_SEARCH_PER_DAY = 2;
 
+/** 7일 무료 체험(로컬 상태). 실제 스토어 빌드에서는 인앱결제가 이 값을 대신한다. */
+export const TRIAL_DAYS = 7;
+const DAY_MS = 86_400_000;
+
+/**
+ * 가격 티어 (2026-12-12 확정).
+ *  · 글로벌(영어): $4.99 / 월 · $29.99 / 년(50% OFF) · $59.99 평생
+ *  · 한국어: ₩6,900 / 월 · ₩39,000 / 년 · ₩79,000 평생
+ * `price` 는 달러, `krw` 는 원화 표기다. 상품 ID 는 스토어에 등록할 때 쓰는 값이다.
+ */
 export const PLANS = {
-  monthly: { id: 'gf.pro.monthly', price: 2900, label: '월 2,900원' },
-  yearly: { id: 'gf.pro.yearly', price: 24000, label: '연 24,000원' },
+  monthly: { id: 'gf.pro.monthly', price: 4.99, krw: 6900, period: 'month' },
+  yearly: { id: 'gf.pro.yearly', price: 29.99, krw: 39000, period: 'year' },
+  lifetime: { id: 'gf.pro.lifetime', price: 59.99, krw: 79000, period: 'once' },
 } as const;
 
-/** 연 구독을 월 단위로 나눈 값(2,000원). */
-export const YEARLY_PER_MONTH = Math.round(PLANS.yearly.price / 12);
-/** 월 구독 12개월 대비 연 구독 할인율(31%). */
+export type PlanId = keyof typeof PLANS;
+
+/** 연 구독을 월 단위로 나눈 값($2.50). */
+export const YEARLY_PER_MONTH = Math.round((PLANS.yearly.price / 12) * 100) / 100;
+/** 월 구독 12개월 대비 연 구독 할인율(50%). */
 export const YEARLY_SAVE_PCT = Math.round((1 - PLANS.yearly.price / (PLANS.monthly.price * 12)) * 100);
 
-export type ProReason = 'follow' | 'search' | 'radar' | 'alerts' | 'general';
+/** 화면에 쓰는 가격 문자열. 언어에 따라 통화가 달라진다. */
+export function planPriceLabel(plan: PlanId, lang: Lang): string {
+  const p = PLANS[plan];
+  if (lang === 'ko') {
+    if (plan === 'monthly') return `₩${p.krw.toLocaleString('en-US')} / 월`;
+    if (plan === 'yearly') return `₩${p.krw.toLocaleString('en-US')} / 년`;
+    return `₩${p.krw.toLocaleString('en-US')} 1회`;
+  }
+  if (plan === 'monthly') return `$${p.price.toFixed(2)} / mo`;
+  if (plan === 'yearly') return `$${p.price.toFixed(2)} / yr`;
+  return `$${p.price.toFixed(2)} once`;
+}
+
+export type ProReason = 'follow' | 'search' | 'radar' | 'alerts' | 'intro' | 'general';
 
 /** 설정 화면의 알림 토글. 서버(`push_subscriptions`)의 플래그와 1:1로 대응한다. */
 export interface NotifSettings {
@@ -42,8 +69,8 @@ export interface NotifSettings {
 export type NotifKey = keyof NotifSettings;
 
 /** 알림 시각 안내 문구(설정 화면·모닝 요약 설명에 같이 쓴다). */
-export const QUIET_HOURS_LABEL = '00:00~08:00';
-export const DIGEST_HOUR_LABEL = '아침 8시';
+export const QUIET_HOURS_LABEL = '00:00–08:00';
+export const DIGEST_HOUR_LABEL = '08:00';
 
 interface Persisted {
   pro: boolean;
@@ -55,6 +82,14 @@ interface Persisted {
   notif: NotifSettings;
   /** 첫 실행 때 알림 권한을 물어봤는지(한 번만 묻는다). */
   pushAsked: boolean;
+  /** 언어. null 이면 기기 로케일을 따른다. */
+  lang: Lang | null;
+  /** 첫 실행 온보딩을 마쳤는지. */
+  onboarded: boolean;
+  /** 온보딩 직후 Pro 안내를 한 번 띄웠는지. */
+  introPaywall: boolean;
+  /** 7일 무료 체험 시작 시각(ISO). null 이면 미사용. */
+  trialStart: string | null;
 }
 
 const DEFAULT: Persisted = {
@@ -66,6 +101,10 @@ const DEFAULT: Persisted = {
   searchCount: 0,
   notif: { guruBuy: true, guruSell: true, priceMove: true, bulkFiling: false, morningDigest: true, quietHours: true },
   pushAsked: false,
+  lang: null,
+  onboarded: false,
+  introPaywall: false,
+  trialStart: null,
 };
 
 const KEY = 'gurufollow.v1';
@@ -90,8 +129,17 @@ const watchTickers = (watch: string[]) =>
 
 const migrateWatch = (watch: string[]) => watchTickers(watch);
 
+/** 체험 남은 날(0이면 종료). */
+export function trialDaysLeft(start: string | null): number {
+  if (!start) return 0;
+  const end = new Date(start).getTime() + TRIAL_DAYS * DAY_MS;
+  return Math.max(0, Math.ceil((end - Date.now()) / DAY_MS));
+}
+
 interface Store extends Persisted {
   ready: boolean;
+  lang: Lang;
+  setLang: (l: Lang) => void;
   pushState: PushState | null;
   pushLabel: string;
   enablePush: () => Promise<void>;
@@ -99,7 +147,12 @@ interface Store extends Persisted {
   searchLimit: number;
   searchesLeft: number;
   proModal: ProReason | null;
+  /** Pro 이거나 무료 체험 중이면 true — 화면 잠금은 전부 이 값을 본다. */
+  proActive: boolean;
+  trialLeft: number;
   setPro: (v: boolean) => void;
+  startTrial: () => void;
+  finishOnboarding: () => void;
   toggleFollow: (id: string) => 'followed' | 'unfollowed' | 'limit';
   isFollowing: (id: string) => boolean;
   /** 결과를 실제로 열 때만 무료 검색 1회를 센다. */
@@ -146,11 +199,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
   }, [state]);
 
+  const lang: Lang = state.lang ?? detectLang();
+  const setLang = useCallback((l: Lang) => setState((s) => ({ ...s, lang: l })), []);
+
   const setPro = useCallback((v: boolean) => setState((s) => ({ ...s, pro: v })), []);
+
+  const startTrial = useCallback(() => {
+    setState((s) => ({ ...s, trialStart: s.trialStart ?? new Date().toISOString() }));
+  }, []);
+
+  const finishOnboarding = useCallback(() => {
+    setState((s) => {
+      if (s.onboarded) return s;
+      // 온보딩을 마치면 Pro 안내를 한 번 띄운다(닫기 가능).
+      if (!s.pro) setProModal('intro');
+      return { ...s, onboarded: true, introPaywall: true };
+    });
+  }, []);
 
   // 팔로우·관심 종목·알림 설정이 바뀌면 서버 구독을 갱신한다(권한 팝업은 띄우지 않는다).
   const stateRef = useRef(state);
   stateRef.current = state;
+  const trialLeft = trialDaysLeft(state.trialStart);
+  const proActive = state.pro || trialLeft > 0;
+
   useEffect(() => {
     if (!ready) return;
     let alive = true;
@@ -160,7 +232,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         follows: s.follows,
         watchTickers: watchTickers(s.watch),
         alerts: s.notif,
-        isPro: s.pro,
+        isPro: s.pro || trialDaysLeft(s.trialStart) > 0,
       });
       if (alive) setPushState(st);
     }, 900);
@@ -168,13 +240,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       alive = false;
       clearTimeout(t);
     };
-  }, [ready, state.follows, state.watch, state.notif, state.pro]);
+  }, [ready, state.follows, state.watch, state.notif, state.pro, state.trialStart]);
 
   /** 사용자가 알림 토글을 켜는 순간: 권한 팝업 → 토큰 → 서버 동기화. */
   const enablePush = useCallback(async () => {
     const s = stateRef.current;
     const st = await syncSubscription(
-      { follows: s.follows, watchTickers: watchTickers(s.watch), alerts: s.notif, isPro: s.pro },
+      {
+        follows: s.follows,
+        watchTickers: watchTickers(s.watch),
+        alerts: s.notif,
+        isPro: s.pro || trialDaysLeft(s.trialStart) > 0,
+      },
       true,
     );
     setPushState(st);
@@ -182,18 +259,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /**
    * 첫 실행: 앱을 처음 열었을 때(홈이 뜨자마자) 바로 알림 권한을 묻고 기기를 등록한다.
-   * 예전에는 설정 탭에 들어가야만 권한을 물어봐서, 막 설치한 기기가 서버에 등록되지 않았다.
-   * 한 번만 묻고(pushAsked), 거절했으면 설정 탭의 토글로 다시 시도할 수 있다.
+   * 온보딩을 마친 뒤에 묻도록 `onboarded` 를 조건에 둔다(안내 화면 위에 권한 팝업이 겹치지 않게).
    */
   useEffect(() => {
-    if (!ready || state.pushAsked || askedRef.current) return;
+    if (!ready || !state.onboarded || state.pushAsked || askedRef.current) return;
     setState((s) => ({ ...s, pushAsked: true }));
     // 첫 프레임이 그려진 뒤에 시스템 권한 팝업을 띄운다(앱이 빈 화면일 때 묻지 않게).
-    // ⚠ 이 effect 는 state 를 바꾸므로 곧바로 다시 불린다. 타이머를 cleanup 에서 지우면
-    //   팝업이 뜨기 전에 취소되므로 정리 함수를 두지 않고 ref 로 한 번만 실행되게 막는다.
     askedRef.current = true;
     setTimeout(() => void enablePush(), 500);
-  }, [ready, state.pushAsked, enablePush]);
+  }, [ready, state.onboarded, state.pushAsked, enablePush]);
 
   const toggleFollow = useCallback(
     (id: string): 'followed' | 'unfollowed' | 'limit' => {
@@ -201,14 +275,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setState((s) => ({ ...s, follows: s.follows.filter((f) => f !== id) }));
         return 'unfollowed';
       }
-      if (!state.pro && state.follows.length >= FREE_FOLLOW_LIMIT) {
+      if (!proActive && state.follows.length >= FREE_FOLLOW_LIMIT) {
         setProModal('follow');
         return 'limit';
       }
       setState((s) => ({ ...s, follows: [...s.follows, id] }));
       return 'followed';
     },
-    [state.follows, state.pro],
+    [state.follows, proActive],
   );
 
   const consumeSearch = useCallback(
@@ -217,7 +291,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const d = today();
       const used = state.searchDate === d ? state.searchCount : 0;
       if (!text) return 'ok';
-      if (!state.pro && used >= FREE_SEARCH_PER_DAY) {
+      if (!proActive && used >= FREE_SEARCH_PER_DAY) {
         setProModal('search');
         return 'limit';
       }
@@ -229,7 +303,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
       return 'ok';
     },
-    [state.pro, state.searchDate, state.searchCount],
+    [proActive, state.searchDate, state.searchCount],
   );
 
   const removeRecent = useCallback(
@@ -253,7 +327,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const resetAll = useCallback(() => {
     // 권한은 OS 가 이미 기억하므로 '다시 묻기' 상태로 되돌리지 않는다.
-    setState({ ...DEFAULT, pushAsked: true });
+    setState({ ...DEFAULT, pushAsked: true, onboarded: true, introPaywall: true, lang: stateRef.current.lang });
     void removeSubscription();
   }, []);
 
@@ -263,14 +337,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return {
       ...state,
       ready,
+      lang,
+      setLang,
       proModal,
       pushState,
       pushLabel: pushStateLabel(pushState),
       enablePush,
       followLimit: FREE_FOLLOW_LIMIT,
       searchLimit: FREE_SEARCH_PER_DAY,
-      searchesLeft: state.pro ? Infinity : Math.max(0, FREE_SEARCH_PER_DAY - used),
+      searchesLeft: proActive ? Infinity : Math.max(0, FREE_SEARCH_PER_DAY - used),
+      proActive,
+      trialLeft,
       setPro,
+      startTrial,
+      finishOnboarding,
       toggleFollow,
       isFollowing: (id: string) => state.follows.includes(id),
       consumeSearch,
@@ -282,7 +362,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       closePro: () => setProModal(null),
       resetAll,
     };
-  }, [state, ready, proModal, pushState, enablePush, setPro, toggleFollow, consumeSearch, removeRecent, toggleWatch, setNotif, resetAll]);
+  }, [
+    state,
+    ready,
+    lang,
+    setLang,
+    proModal,
+    pushState,
+    enablePush,
+    proActive,
+    trialLeft,
+    setPro,
+    startTrial,
+    finishOnboarding,
+    toggleFollow,
+    consumeSearch,
+    removeRecent,
+    toggleWatch,
+    setNotif,
+    resetAll,
+  ]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

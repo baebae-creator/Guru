@@ -23,7 +23,7 @@ export const YEARLY_SAVE_PCT = Math.round((1 - PLANS.yearly.price / (PLANS.month
 
 export type ProReason = 'follow' | 'search' | 'radar' | 'alerts' | 'general';
 
-/** 설정 화면의 알림 토글 4종. 서버(`push_subscriptions`)의 플래그와 1:1로 대응한다. */
+/** 설정 화면의 알림 토글. 서버(`push_subscriptions`)의 플래그와 1:1로 대응한다. */
 export interface NotifSettings {
   /** 구루 신규 매수·비중 확대 */
   guruBuy: boolean;
@@ -33,9 +33,17 @@ export interface NotifSettings {
   priceMove: boolean;
   /** 13D/13G 대량지분 공시 */
   bulkFiling: boolean;
+  /** 아침 8시(KST) 모닝 요약 1통 */
+  morningDigest: boolean;
+  /** 야간 방해금지 00:00~08:00(KST) */
+  quietHours: boolean;
 }
 
 export type NotifKey = keyof NotifSettings;
+
+/** 알림 시각 안내 문구(설정 화면·모닝 요약 설명에 같이 쓴다). */
+export const QUIET_HOURS_LABEL = '00:00~08:00';
+export const DIGEST_HOUR_LABEL = '아침 8시';
 
 interface Persisted {
   pro: boolean;
@@ -45,6 +53,8 @@ interface Persisted {
   searchDate: string;
   searchCount: number;
   notif: NotifSettings;
+  /** 첫 실행 때 알림 권한을 물어봤는지(한 번만 묻는다). */
+  pushAsked: boolean;
 }
 
 const DEFAULT: Persisted = {
@@ -54,13 +64,14 @@ const DEFAULT: Persisted = {
   recent: [],
   searchDate: '',
   searchCount: 0,
-  notif: { guruBuy: true, guruSell: true, priceMove: true, bulkFiling: false },
+  notif: { guruBuy: true, guruSell: true, priceMove: true, bulkFiling: false, morningDigest: true, quietHours: true },
+  pushAsked: false,
 };
 
 const KEY = 'gurufollow.v1';
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** 예전 버전(3종 토글) 저장값을 새 4종으로 옮긴다. */
+/** 예전 버전(3종·4종 토글) 저장값을 새 6종으로 옮긴다. */
 function migrateNotif(raw: unknown): NotifSettings {
   const n = (raw ?? {}) as Partial<NotifSettings> & { newFiling?: boolean; consensus?: boolean; watchStock?: boolean };
   return {
@@ -68,6 +79,8 @@ function migrateNotif(raw: unknown): NotifSettings {
     guruSell: n.guruSell ?? n.watchStock ?? DEFAULT.notif.guruSell,
     priceMove: n.priceMove ?? DEFAULT.notif.priceMove,
     bulkFiling: n.bulkFiling ?? n.consensus ?? DEFAULT.notif.bulkFiling,
+    morningDigest: n.morningDigest ?? DEFAULT.notif.morningDigest,
+    quietHours: n.quietHours ?? DEFAULT.notif.quietHours,
   };
 }
 
@@ -165,6 +178,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setPushState(st);
   }, []);
 
+  /**
+   * 첫 실행: 앱을 처음 열었을 때(홈이 뜨자마자) 바로 알림 권한을 묻고 기기를 등록한다.
+   * 예전에는 설정 탭에 들어가야만 권한을 물어봐서, 막 설치한 기기가 서버에 등록되지 않았다.
+   * 한 번만 묻고(pushAsked), 거절했으면 설정 탭의 토글로 다시 시도할 수 있다.
+   */
+  useEffect(() => {
+    if (!ready || state.pushAsked) return;
+    setState((s) => ({ ...s, pushAsked: true }));
+    // 첫 프레임이 그려진 뒤에 시스템 권한 팝업을 띄운다(앱이 빈 화면일 때 묻지 않게).
+    const t = setTimeout(() => void enablePush(), 500);
+    return () => clearTimeout(t);
+  }, [ready, state.pushAsked, enablePush]);
+
   const toggleFollow = useCallback(
     (id: string): 'followed' | 'unfollowed' | 'limit' => {
       if (state.follows.includes(id)) {
@@ -222,7 +248,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resetAll = useCallback(() => {
-    setState({ ...DEFAULT });
+    // 권한은 OS 가 이미 기억하므로 '다시 묻기' 상태로 되돌리지 않는다.
+    setState({ ...DEFAULT, pushAsked: true });
     void removeSubscription();
   }, []);
 

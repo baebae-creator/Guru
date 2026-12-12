@@ -5,6 +5,8 @@
  *  1) 이 기기의 Expo Push 토큰을 발급받고(권한 요청 포함),
  *  2) 팔로우 구루·관심 종목·알림 설정을 Supabase `push_subscriptions` 에 동기화한다.
  *  3) 서버(워커)가 새 13F/13D/13G 공시와 관심 종목 ±5% 급등락을 감지해 Expo Push 로 보낸다.
+ *     · ±5% 급등락·13D/13G 는 감지 즉시 발송
+ *     · 구루 매수·매도 공시는 밤(00:00~08:00 KST)에 뜨면 아침 8시 모닝 요약 한 통으로 묶는다.
  *
  * 백엔드가 아직 없어도 앱은 그대로 동작한다.
  *  - `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` 가 없으면 동기화를 건너뛰고
@@ -28,6 +30,10 @@ export interface AlertFlags {
   priceMove: boolean;
   /** ④ 13D/13G 대량지분 공시 */
   bulkFiling: boolean;
+  /** ⑤ 아침 8시(KST) 모닝 요약 1통 */
+  morningDigest: boolean;
+  /** ⑥ 야간 방해금지 00:00~08:00(KST) — 밤사이 일반 공시는 모닝 요약으로 */
+  quietHours: boolean;
 }
 
 export interface PushSubscription {
@@ -58,6 +64,8 @@ export function pushSupported(): boolean {
 }
 
 let tokenCache: string | null = null;
+/** 동시에 여러 번 불려도 토큰 요청은 한 번만 나가게 한다(첫 실행 권한 팝업 + 구독 동기화가 겹칠 때). */
+let tokenInFlight: Promise<string | null> | null = null;
 
 /** 기기 식별자. 계정이 없는 앱이라 기기마다 만든 임의 ID를 쓴다. */
 export async function getDeviceId(): Promise<string> {
@@ -100,7 +108,14 @@ export async function ensurePushToken(interactive = false): Promise<string | nul
     return saved;
   }
   if (!pushSupported()) return null;
+  if (tokenInFlight) return tokenInFlight;
+  tokenInFlight = requestToken(interactive).finally(() => {
+    tokenInFlight = null;
+  });
+  return tokenInFlight;
+}
 
+async function requestToken(interactive: boolean): Promise<string | null> {
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('alerts', {
@@ -180,6 +195,8 @@ export async function syncSubscription(sub: PushSubscription, interactive = fals
         p_price_move: sub.alerts.priceMove,
         p_bulk_filing: sub.alerts.bulkFiling,
         p_is_pro: sub.isPro,
+        p_morning_digest: sub.alerts.morningDigest,
+        p_quiet_hours: sub.alerts.quietHours,
       }),
     });
     if (!res.ok) {

@@ -7,6 +7,16 @@
 //   · 관심 종목: Yahoo Finance 전일 종가 대비 ±5% 알림
 //   · Expo Push API 로 발송하고 sent_alerts 로 중복 발송을 막는다
 //
+// 알림 타이밍(한국 시간 KST 기준)
+//   · ±5% 급등락·13D/13G 는 감지 즉시 보낸다(방해금지 시간에도).
+//   · 구루 매수·매도 공시가 00:00~08:00 에 뜨면, alert_quiet_hours 가 켜진 구독자는 그 자리에서
+//     깨우지 않고 alert_queue 에 쌓아 두었다가 08:00 모닝 요약 한 통으로 보낸다.
+//   · 08:00 모닝 요약(alert_morning_digest)은 대기열을 한 통으로 묶고, 대기열이 없지만 밤사이
+//     즉시 알림이 있었으면 그 건수를 요약해 준다. 아무 일도 없었으면 보내지 않는다.
+//   · 모닝 요약을 끈 구독자는 대기열을 08:00 에 한 건씩 따로 받는다(밤에는 조용).
+//
+// worker는 15분마다 돈다(pg_cron: scripts/schedule_alerts.py). 08시대·09시대에 한 번씩만 발송한다.
+//
 // 배포
 //   supabase functions deploy check-alerts --no-verify-jwt
 //   supabase secrets set EXPO_ACCESS_TOKEN=... (선택)
@@ -19,6 +29,17 @@
 const PRICE_THRESHOLD = 5.0;
 const FILING_WINDOW_DAYS = 5;
 const BULK_WINDOW_DAYS = 3;
+
+// 알림 타이밍(한국 시간)
+const KST_OFFSET_MS = 9 * 3600_000;
+/** 모닝 요약 발송 시간대(08:00~08:59 KST). */
+const DIGEST_HOUR = 8;
+/** 08시대 worker 실행이 실패했을 때 한 번 더 잡는 시간대. */
+const DIGEST_CATCHUP_HOUR = 9;
+/** 방해금지 종료 시각 — 이 시간부터는 낮으로 본다. */
+const QUIET_END_HOUR = 8;
+/** 밤사이 즉시 알림이 몇 건 있었는지 세는 구간(시간). */
+const OVERNIGHT_HOURS = 14;
 
 const SEC_UA = Deno.env.get("GURU_UA") ?? "GuruFollow alerts (contact: qkdehdeld@gmail.com)";
 const SUPABASE_URL = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
@@ -71,7 +92,20 @@ interface Sub {
   alert_guru_sell: boolean;
   alert_price_move: boolean;
   alert_bulk_filing: boolean;
+  /** 아침 8시 모닝 요약 */
+  alert_morning_digest: boolean;
+  /** 야간 방해금지 00:00~08:00 */
+  alert_quiet_hours: boolean;
   is_pro: boolean;
+}
+
+interface QueuedAlert {
+  device_id: string;
+  alert_key: string;
+  kind: string;
+  title: string;
+  body: string;
+  data: Record<string, string> | null;
 }
 
 interface FilingRow {
@@ -166,6 +200,106 @@ async function markSent(rows: unknown[]) {
     headers: { ...supaHeaders("resolution=ignore-duplicates,return=minimal"), "Content-Type": "application/json" },
     body: JSON.stringify(rows),
   });
+}
+
+// ---------------------------------------------------------------------------
+// 알림 타이밍(한국 시간) · 모닝 요약 대기열
+// ---------------------------------------------------------------------------
+/** 지금 한국 시간의 시(0~23)와 날짜(YYYY-MM-DD). */
+export function kstClock(now = new Date()): { hour: number; date: string } {
+  const t = new Date(now.getTime() + KST_OFFSET_MS);
+  return { hour: t.getUTCHours(), date: t.toISOString().slice(0, 10) };
+}
+
+/** 방해금지 시간(00:00~08:00 KST)인지. */
+function inQuietHours(now = new Date()): boolean {
+  return kstClock(now).hour < QUIET_END_HOUR;
+}
+
+/**
+ * 밤에 뜬 알림을 아침 모닝 요약으로 미룰지.
+ *  · 미루는 것: 구루 매수·매도 공시(일반 공시) — 방해금지를 켠 구독자만
+ *  · 그대로 보내는 것: ±5% 급등락·13D/13G(바로 알림)
+ */
+export function shouldHold(kind: Alert["kind"], quietHours: boolean, quiet: boolean): boolean {
+  if (!quiet || !quietHours) return false;
+  return kind === "guru_buy" || kind === "guru_sell";
+}
+
+/** 기다리던 알림을 대기열에 쌓는다(같은 기기·같은 알림 키는 한 번만). */
+async function queueAlerts(rows: QueuedAlert[]) {
+  if (!rows.length || !SUPABASE_URL || !SERVICE_KEY) return;
+  await jfetch(`${SUPABASE_URL}/rest/v1/alert_queue`, {
+    method: "POST",
+    headers: { ...supaHeaders("resolution=ignore-duplicates,return=minimal"), "Content-Type": "application/json" },
+    body: JSON.stringify(rows),
+  });
+}
+
+interface QueueRow {
+  id: number;
+  kind: string;
+  title: string;
+  body: string;
+}
+
+async function loadQueue(deviceId: string): Promise<QueueRow[]> {
+  if (!SUPABASE_URL || !SERVICE_KEY) return [];
+  // 하루 넘게 남은 줄(발송 실패·토큰 만료)은 어제 일이라 요약하지 않는다.
+  const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+  return (await jfetch(
+    `${SUPABASE_URL}/rest/v1/alert_queue?select=id,kind,title,body&device_id=eq.${encodeURIComponent(deviceId)}&created_at=gte.${encodeURIComponent(since)}&order=created_at.asc&limit=50`,
+    { headers: supaHeaders() },
+  )) as QueueRow[];
+}
+
+async function clearQueue(deviceId: string, ids: number[]) {
+  if (!ids.length || !SUPABASE_URL || !SERVICE_KEY) return;
+  await jfetch(
+    `${SUPABASE_URL}/rest/v1/alert_queue?device_id=eq.${encodeURIComponent(deviceId)}&id=in.(${ids.join(",")})`,
+    { method: "DELETE", headers: supaHeaders("return=minimal") },
+  );
+}
+
+/** 밤사이 이미 보낸 알림(즉시 발송된 급등락·13D 등) 건수. 모닝 요약 문구에 쓴다. */
+async function overnightCounts(deviceId: string): Promise<Record<string, number>> {
+  if (!SUPABASE_URL || !SERVICE_KEY) return {};
+  const since = new Date(Date.now() - OVERNIGHT_HOURS * 3600_000).toISOString();
+  const rows = (await jfetch(
+    `${SUPABASE_URL}/rest/v1/sent_alerts?select=kind&device_id=eq.${encodeURIComponent(deviceId)}&sent_at=gte.${encodeURIComponent(since)}&kind=in.(guru_buy,guru_sell,price_move,bulk_filing)`,
+    { headers: supaHeaders() },
+  )) as { kind: string }[];
+  const out: Record<string, number> = {};
+  for (const r of rows) out[r.kind] = (out[r.kind] ?? 0) + 1;
+  return out;
+}
+
+const KIND_KO: Record<string, string> = {
+  guru_buy: "구루 매수",
+  guru_sell: "구루 매도",
+  price_move: "급등락",
+  bulk_filing: "대량지분",
+};
+
+/**
+ * 모닝 요약 한 통을 만든다. 보낼 내용이 없으면 null(빈 알림을 보내지 않는다).
+ *  · 대기열이 있으면 그 제목들을 묶고,
+ *  · 대기열이 없지만 밤사이 즉시 알림이 있었으면 건수만 요약한다.
+ */
+export function digestContent(
+  items: QueueRow[],
+  counts: Record<string, number>,
+): { title: string; body: string } | null {
+  if (items.length) {
+    const n = items.length;
+    const names = items.slice(0, 3).map((i) => i.title).join(" · ");
+    return { title: `모닝 요약 · 밤사이 ${n}건`, body: n > 3 ? `${names} 외 ${n - 3}건` : names };
+  }
+  const parts = Object.entries(counts)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `${KIND_KO[k] ?? k} ${n}건`);
+  if (!parts.length) return null;
+  return { title: "모닝 요약", body: `밤사이 ${parts.join(" · ")}이 있었어요. 앱에서 확인해 보세요.` };
 }
 
 // ---------------------------------------------------------------------------
@@ -364,13 +498,49 @@ function priceAlert(q: Quote): Alert {
 // ---------------------------------------------------------------------------
 // 실행
 // ---------------------------------------------------------------------------
+interface Msg {
+  to: string;
+  title: string;
+  body: string;
+  sound: string;
+  data: unknown;
+  channelId: string;
+}
+
+/** Expo Push 로 보낸다(100건 단위). 반환하는 티켓은 msgs 와 같은 순서·길이다. */
+async function sendPush(msgs: Msg[]): Promise<{ tickets: any[] }> {
+  let tickets: any[] = [];
+  for (let i = 0; i < msgs.length; i += 100) {
+    const chunk = msgs.slice(i, i + 100);
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (EXPO_TOKEN) headers.Authorization = `Bearer ${EXPO_TOKEN}`;
+    try {
+      const res = await jfetch("https://exp.host/--/api/v2/push/send", {
+        method: "POST", headers, body: JSON.stringify(chunk),
+      }, 1) as any;
+      const data = Array.isArray(res?.data) ? res.data : [];
+      tickets = tickets.concat(data);
+      if (data.length !== chunk.length) {
+        console.warn("[push] 티켓 수 불일치", data.length, chunk.length, JSON.stringify(res?.errors ?? null));
+        tickets = tickets.concat(chunk.slice(data.length).map(() => ({ status: "error" })));
+      }
+    } catch (e) {
+      console.error("Expo 발송 실패", e);
+      tickets = tickets.concat(chunk.map(() => ({ status: "error" })));
+    }
+  }
+  return { tickets };
+}
+
 function daysAgo(iso: string): number {
   const d = new Date(`${iso}T00:00:00Z`).getTime();
   if (Number.isNaN(d)) return 1e9;
   return Math.floor((Date.now() - d) / 864e5);
 }
 
-export async function run(opts: { dryRun?: boolean; only?: "all" | "filings" | "price" } = {}) {
+export async function run(
+  opts: { dryRun?: boolean; only?: "all" | "filings" | "price"; digest?: boolean } = {},
+) {
   const dryRun = !!opts.dryRun;
   const only = opts.only ?? "all";
   const subs = await loadSubs();
@@ -456,8 +626,11 @@ export async function run(opts: { dryRun?: boolean; only?: "all" | "filings" | "
   }
 
   // 구독자별 메시지 + 중복 방지 키
-  const messages: { to: string; title: string; body: string; sound: string; data: unknown; channelId: string }[] = [];
+  const messages: Msg[] = [];
   const marks: unknown[] = [];
+  const queued: QueuedAlert[] = [];
+  const quiet = inQuietHours();
+
   for (const job of jobs) {
     const followers = job.followers ?? [];
     for (const sub of followers) {
@@ -466,6 +639,18 @@ export async function run(opts: { dryRun?: boolean; only?: "all" | "filings" | "
       const key = `${job.dedupe}:${sub.device_id}`;
       if (seen.has(key)) continue;
       seen.add(key);
+
+      // 밤(00:00~08:00 KST)에 뜬 구루 매수·매도 공시는 깨우지 않고 아침으로 모은다.
+      // 급등락·13D/13G 는 '바로 알림'이라 방해금지 시간에도 즉시 보낸다.
+      if (shouldHold(job.kind, sub.alert_quiet_hours, quiet)) {
+        queued.push({
+          device_id: sub.device_id, alert_key: key, kind: job.kind,
+          title: job.title, body: job.body, data: job.data,
+        });
+        marks.push({ alert_key: key, kind: job.kind, subject: job.subject, device_id: sub.device_id });
+        continue;
+      }
+
       if (sub.expo_push_token) {
         messages.push({
           to: sub.expo_push_token, title: job.title, body: job.body,
@@ -476,35 +661,130 @@ export async function run(opts: { dryRun?: boolean; only?: "all" | "filings" | "
     }
   }
 
-  if (!messages.length) {
-    if (!dryRun) await markSent([...globalMarks, ...marks]);
-    return { sent: 0, skipped: 0, jobs: jobs.length };
-  }
-  if (dryRun) {
-    return { sent: 0, dryRun: true, jobs: jobs.length, preview: messages.slice(0, 20) };
+  // ----- 모닝 요약(08시대, 08시대 실행이 실패했으면 09시대에 한 번 더) -----
+  const clock = kstClock();
+  const digestWindow = clock.hour === DIGEST_HOUR || clock.hour === DIGEST_CATCHUP_HOUR;
+  const wantDigest = only !== "price" && (digestWindow || opts.digest === true);
+
+  interface DigestPlan { sub: Sub; key: string; title: string; body: string; items: QueueRow[] }
+  interface FlushPlan { sub: Sub; items: QueueRow[] }
+  const digestPlans: DigestPlan[] = [];
+  const flushPlans: FlushPlan[] = [];
+
+  if (wantDigest && subs.length) {
+    for (const sub of subs) {
+      if (!sub.expo_push_token) continue;
+
+      // 모닝 요약을 끈 구독자: 08:00 이 되면 기다리던 알림을 하나씩 풀어 보낸다.
+      if (!sub.alert_morning_digest) {
+        if (!digestWindow) continue;
+        try {
+          const items = await loadQueue(sub.device_id);
+          if (items.length) flushPlans.push({ sub, items });
+        } catch (e) {
+          console.warn(`[digest] ${sub.device_id}`, e);
+        }
+        continue;
+      }
+
+      const key = `digest:${sub.device_id}:${clock.date}`;
+      if (seen.has(key)) continue;
+      let items: QueueRow[] = [];
+      let counts: Record<string, number> = {};
+      try {
+        items = await loadQueue(sub.device_id);
+        if (!items.length) counts = await overnightCounts(sub.device_id);
+      } catch (e) {
+        console.warn(`[digest] ${sub.device_id}`, e);
+        continue; // 다음 실행에서 다시 시도
+      }
+      const content = digestContent(items, counts);
+      if (!content) {
+        // 아무 일도 없었으면 빈 알림을 보내지 않고, 오늘은 다시 시도하지 않는다.
+        seen.add(key);
+        marks.push({ alert_key: key, kind: "digest_empty", subject: null, device_id: sub.device_id });
+        continue;
+      }
+      digestPlans.push({ sub, key, title: content.title, body: content.body, items });
+    }
   }
 
-  let tickets: any[] = [];
-  for (let i = 0; i < messages.length; i += 100) {
-    const chunk = messages.slice(i, i + 100);
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (EXPO_TOKEN) headers.Authorization = `Bearer ${EXPO_TOKEN}`;
+  if (dryRun) {
+    return {
+      sent: 0, dryRun: true, jobs: jobs.length, quietHours: quiet, kstHour: clock.hour,
+      queued: queued.length,
+      preview: messages.slice(0, 20),
+      digestPreview: digestPlans.map((p) => ({ to: p.sub.expo_push_token, title: p.title, body: p.body })),
+      flushPreview: flushPlans.map((p) => ({ to: p.sub.expo_push_token, items: p.items.slice(0, 5).map((i) => i.title) })),
+    };
+  }
+
+  // 대기열은 발송과 별개로 먼저 쌓아 둔다(발송이 실패해도 아침에 모아 보낸다).
+  try {
+    await queueAlerts(queued);
+  } catch (e) {
+    console.error("대기열 저장 실패", e);
+  }
+
+  const dead = new Set<string>();
+  if (messages.length) {
+    const { tickets } = await sendPush(messages);
+    messages.forEach((m, i) => {
+      const t = tickets[i];
+      if (t?.status === "error" && JSON.stringify(t).includes("DeviceNotRegistered")) dead.add(m.to);
+    });
+  }
+
+  // 모닝 요약 — 티켓이 ok 인 건만 '오늘 발송 완료'로 기록하고 대기열을 비운다.
+  let digests = 0;
+  for (const plan of digestPlans) {
+    const { tickets } = await sendPush([{
+      to: plan.sub.expo_push_token, title: plan.title, body: plan.body,
+      sound: "default", data: { type: "digest" }, channelId: "alerts",
+    }]);
+    const t = tickets[0];
+    if (t?.status === "error" && JSON.stringify(t).includes("DeviceNotRegistered")) {
+      dead.add(plan.sub.expo_push_token);
+      continue;
+    }
+    if (t?.status !== "ok") {
+      console.warn("[digest] 발송 실패", JSON.stringify(t)?.slice(0, 200));
+      continue;
+    }
+    digests++;
+    marks.push({ alert_key: plan.key, kind: "digest", subject: null, device_id: plan.sub.device_id });
     try {
-      const res = await jfetch("https://exp.host/--/api/v2/push/send", {
-        method: "POST", headers, body: JSON.stringify(chunk),
-      }, 1) as any;
-      tickets = tickets.concat(res?.data ?? []);
+      await clearQueue(plan.sub.device_id, plan.items.map((i) => i.id));
     } catch (e) {
-      console.error("Expo 발송 실패", e);
+      console.warn("[digest] 대기열 비우기 실패", e);
+    }
+  }
+
+  // 모닝 요약을 끈 구독자 — 기다리던 알림을 한 건씩 따로 보낸다.
+  let flushed = 0;
+  for (const plan of flushPlans) {
+    const batch: Msg[] = plan.items.map((i) => ({
+      to: plan.sub.expo_push_token, title: i.title, body: i.body,
+      sound: "default", data: { type: i.kind }, channelId: "alerts",
+    }));
+    const { tickets } = await sendPush(batch);
+    const okIds: number[] = [];
+    batch.forEach((_, i) => {
+      const t = tickets[i];
+      if (t?.status === "error" && JSON.stringify(t).includes("DeviceNotRegistered")) dead.add(batch[i].to);
+      else if (t?.status === "ok") okIds.push(plan.items[i].id);
+    });
+    if (okIds.length) {
+      flushed += okIds.length;
+      try {
+        await clearQueue(plan.sub.device_id, okIds);
+      } catch (e) {
+        console.warn("[digest] 대기열 비우기 실패", e);
+      }
     }
   }
 
   // 만료 토큰 정리
-  const dead = new Set<string>();
-  messages.forEach((m, i) => {
-    const t = tickets[i];
-    if (t?.status === "error" && JSON.stringify(t).includes("DeviceNotRegistered")) dead.add(m.to);
-  });
   if (dead.size && SUPABASE_URL) {
     for (const sub of subs) {
       if (!dead.has(sub.expo_push_token)) continue;
@@ -518,7 +798,14 @@ export async function run(opts: { dryRun?: boolean; only?: "all" | "filings" | "
     ...globalMarks,
     ...marks.filter((m) => !deadDevices.has((m as { device_id: string }).device_id)),
   ]);
-  return { sent: messages.length, deadTokens: dead.size, jobs: jobs.length };
+  return {
+    sent: messages.length,
+    queued: queued.length,
+    digests,
+    flushed,
+    deadTokens: dead.size,
+    jobs: jobs.length,
+  };
 }
 
 // Edge Functions 런타임에서는 이 파일 자체가 엔트리라 import.meta.main 이 true 다.
@@ -526,7 +813,8 @@ export async function run(opts: { dryRun?: boolean; only?: "all" | "filings" | "
 // 배포(인자 없음)는 serve 로, 로컬 실행은 인자를 줄 때(--dry-run)만 스크립트로 돈다.
 if (import.meta.main && Deno.args.length > 0) {
   const dryRun = Deno.args.includes("--dry-run");
-  run({ dryRun }).then((r) => console.log(JSON.stringify(r, null, 1))).catch((e) => {
+  const digest = Deno.args.includes("--digest");
+  run({ dryRun, digest }).then((r) => console.log(JSON.stringify(r, null, 1))).catch((e) => {
     console.error(e);
     Deno.exit(1);
   });
@@ -534,14 +822,15 @@ if (import.meta.main && Deno.args.length > 0) {
   Deno.serve(async (req) => {
     // Supabase 스케줄러(pg_cron)나 수동 호출로 실행. 간단한 공유 시크릿으로 막을 수 있다.
     const secret = Deno.env.get("ALERTS_TRIGGER_SECRET");
+    const url = new URL(req.url);
     if (secret) {
-      const url = new URL(req.url);
       if (url.searchParams.get("key") !== secret) {
         return new Response(JSON.stringify({ error: "forbidden" }), { status: 403 });
       }
     }
     try {
-      const result = await run({});
+      // ?digest=1 로 부르면 시각과 상관없이 모닝 요약을 한 번 만든다(시험용).
+      const result = await run({ digest: url.searchParams.get("digest") === "1" });
       return new Response(JSON.stringify(result), { headers: { "Content-Type": "application/json" } });
     } catch (e) {
       return new Response(JSON.stringify({ error: String(e) }), { status: 500 });

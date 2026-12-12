@@ -125,6 +125,7 @@ User-Agent에 연락처 포함).
 | 종목 검색 | 하루 2회 (3회째에서 Pro 안내 모달) | 무제한 |
 | 동시 매수 레이더 | 상위만 | 전체 |
 | 푸시 알림 | 구루 신규 매수·비중 확대 | 매수 + 매도 + 관심 종목 ±5% + 13D·13G |
+| 알림 타이밍 | 아침 8시 모닝 요약 · 야간 방해금지 | 같음(무료 포함) |
 | 광고 배너 | 있음 | 없음 |
 
 연 구독은 월 2,000원꼴로 월 구독(12개월 34,800원)보다 31% 싸다. 가격은 `app/src/store.tsx` 의
@@ -155,10 +156,26 @@ expo-notifications 토큰  ───────▶  push_subscriptions  ◀─�
 알림 4종(설정 화면): ① 구루 신규 매수·비중 확대(무료) ② 구루 비중 축소·전량 매도(Pro)
 ③ 관심 종목 ±5% 급등락(Pro) ④ 13D·13G 대량지분 공시(Pro).
 
+### 알림 타이밍 (2026-12-12)
+
+| | 기본값 | 동작 |
+| --- | --- | --- |
+| 아침 8시 모닝 요약 | 켜짐 | 밤사이 알림을 08:00 KST 한 통으로(`모닝 요약 · 밤사이 N건`) |
+| 야간 방해금지 00:00~08:00 | 켜짐 | 그 시간에 뜬 **구루 매수·매도 공시**는 깨우지 않고 모닝 요약으로 |
+| ±5% 급등락 · 13D/13G | — | 방해금지 시간에도 **즉시** (미국 장이 도는 시간대의 핵심 알림) |
+
+- 앱을 **처음 열면** 홈이 뜨자마자 알림 권한을 묻고, 허용하면 바로 Expo 토큰을 받아 서버에
+  등록한다(`app/src/store.tsx` 의 `pushAsked` 1회 가드). 예전에는 설정 탭에 들어가야만 물어봐서
+  막 설치한 기기가 서버에 등록되지 않았다.
+- 모닝 요약을 끄면 08:00 에 쌓인 알림을 한 건씩 따로 보낸다(밤에는 그대로 조용).
+- 워커가 00:00~08:00 에 만든 일반 공시 알림은 `alert_queue` 에 쌓이고, 08시대(실패 시 09시대)
+  실행이 모아서 보낸 뒤 비운다. 아무 일도 없었으면 빈 모닝 요약은 보내지 않는다.
+
 - 앱: `app/src/lib/push.ts` — 권한 요청, Expo Push 토큰, Supabase 구독 동기화.
   `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` 가 없으면 동기화를 건너뛰고
   설정만 기기에 저장한다(앱은 그대로 동작).
 - DB: `supabase/migrations/001_push_alerts.sql` — `push_subscriptions`, `sent_alerts`.
+  `002_alert_timing.sql` — 모닝 요약·방해금지 설정 두 칸과 `alert_queue` 대기열.
   앱은 테이블에 직접 접근하지 못하고 `gf_sync_subscription` / `gf_delete_subscription` 두 함수만 쓴다.
 - 워커: `scripts/check_alerts.py`(로컬·GitHub Actions) 와 `supabase/functions/check-alerts/index.ts`
   (Supabase Edge Function, Deno). 두 구현은 같은 규칙을 쓰므로 한쪽을 고치면 다른 쪽도 같이 고칠 것.
@@ -174,7 +191,7 @@ expo-notifications 토큰  ───────▶  push_subscriptions  ◀─�
 | 항목 | 값 |
 | --- | --- |
 | Supabase 프로젝트 | `gurufollow` · ref `kjoorysxugzmvzivpvef` · 서울(ap-northeast-2) · 무료 |
-| 마이그레이션 | `001_push_alerts.sql` 적용 완료 (`push_subscriptions`·`sent_alerts`, RLS 켜짐) |
+| 마이그레이션 | `001_push_alerts.sql`·`002_alert_timing.sql` 적용 완료 (`push_subscriptions`·`sent_alerts`·`alert_queue`, RLS 켜짐) |
 | 워커 | Edge Function `check-alerts` 배포 + `pg_cron` `gf-check-alerts` 15분(`*/15 * * * *`) |
 | 워커 호출 키 | Edge Secret `ALERTS_TRIGGER_SECRET` · `.../check-alerts?key=<secret>` |
 | Firebase | 프로젝트 `gurufollow-12cf9` · Android 앱 `com.baebae.gurufollow` |
@@ -185,7 +202,7 @@ expo-notifications 토큰  ───────▶  push_subscriptions  ◀─�
 
 **처음부터 다시 세팅할 때**
 
-1. **Supabase** 프로젝트를 만들고 `supabase/migrations/001_push_alerts.sql` 을 적용한다
+1. **Supabase** 프로젝트를 만들고 `supabase/migrations/` 의 SQL(001·002)을 차례로 적용한다
    (`supabase db push` 또는 SQL 편집기에 붙여 실행).
    무료 플랜은 계정당 활성 프로젝트 2개까지라, 다른 무료 프로젝트를 pause 해 자리를 만든다.
 2. 앱 빌드 환경에 `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` 를 넣는다
@@ -262,6 +279,7 @@ scripts/
   photos/            구루 얼굴 사진 크롭 파이프라인(YuNet 얼굴 검출) + 출처 목록
 supabase/
   migrations/001_push_alerts.sql      기기 구독·중복 발송 방지 테이블과 RPC
+  migrations/002_alert_timing.sql     모닝 요약·방해금지 설정과 alert_queue 대기열
   functions/check-alerts/index.ts     같은 워커의 Deno(Edge Function) 구현
   functions/market-data/index.ts      시세·차트·검색·코인 트레저리 프록시(Yahoo·CoinGecko)
   functions/market-data/koSymbols.ts  한글 종목·코인 사전(자동 생성)

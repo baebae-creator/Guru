@@ -5,7 +5,13 @@ import { Btn, Card, Disclaimer, IconButton, Pill, SectionTitle } from '../compon
 import { Icon } from '../components/Icon';
 import { data, latestLabel } from '../data';
 import { OFFERS } from '../lib/pro';
-import { YEARLY_SAVE_PCT, useStore, type NotifKey } from '../store';
+import {
+  DIGEST_HOUR_LABEL,
+  QUIET_HOURS_LABEL,
+  YEARLY_SAVE_PCT,
+  useStore,
+  type NotifKey,
+} from '../store';
 import type { Route } from '../nav';
 
 export function SettingsScreen({ go }: { go: (r: Route) => void }) {
@@ -24,6 +30,13 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
     if (next) void enablePush();
   };
   const rowOn = (k: NotifKey) => (pro || k === FREE_ALERT) && notif[k];
+
+  // 알림 타이밍(모닝 요약·방해금지)은 무료도 그대로 쓴다. 켜는 순간 권한 팝업을 한 번 더 시도한다.
+  const timing = (k: 'morningDigest' | 'quietHours') => {
+    const next = !notif[k];
+    setNotif(k, next);
+    if (next) void enablePush();
+  };
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
@@ -107,6 +120,32 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
             </View>
             <Text style={{ fontSize: 12, fontWeight: '600', color: C.textSub }}>다시 연결</Text>
           </Pressable>
+        </Card>
+      </View>
+
+      <View style={{ paddingHorizontal: S.screenX }}>
+        <SectionTitle label="알림 타이밍" />
+        <Card pad={0}>
+          <SettingRow
+            title={`${DIGEST_HOUR_LABEL} 모닝 요약`}
+            body="밤사이 구루 매매·관심 종목 변동을 한 통으로 정리해 보내요"
+            on={notif.morningDigest}
+            onPress={() => timing('morningDigest')}
+          />
+          <View style={styles.rule} />
+          <SettingRow
+            title={`야간 방해금지 ${QUIET_HOURS_LABEL}`}
+            body="잠든 사이 뜬 공시는 깨우지 않고 아침 모닝 요약에 모아 보내요"
+            on={notif.quietHours}
+            onPress={() => timing('quietHours')}
+          />
+          <View style={styles.rule} />
+          <View style={[styles.row, { paddingVertical: 12 }]}>
+            <Text style={[T.meta, { flex: 1, fontSize: 11, lineHeight: 16.5 }]}>
+              관심 종목 ±5% 급등락과 13D·13G 대량지분은 시장에서 일어나는 즉시 보냅니다(방해금지
+              시간에도). 모닝 요약을 끄면 밤사이 알림을 아침에 하나씩 따로 보내요.
+            </Text>
+          </View>
         </Card>
       </View>
 

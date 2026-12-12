@@ -121,8 +121,35 @@ async def main():
         await page.wait_for_timeout(700)
         await shot('paywall_tiers')
 
-        # 6) 한국어 화면 검수(설정에서 언어 전환)
+        # 6) 코인 상세(영문 크립토 패널) — 이 화면에서 영어 캡처를 끝낸다
         await page.get_by_text('Close', exact=True).first.click()
+        await page.wait_for_timeout(400)
+        await page.get_by_label('Tab: Search').click()
+        box = page.get_by_label('Search tickers')
+        await box.fill('BTC-USD')
+        await box.press('Enter')
+        await page.wait_for_timeout(1200)
+        await page.get_by_text('Bitcoin', exact=True).first.click()
+        await page.wait_for_timeout(2500)
+        await page.mouse.wheel(0, 1000)
+        await shot('stock_crypto', 2500)
+
+        # 7) 한국어 화면 검수 — 새로 열어 홈부터(저장된 언어는 영어)
+        await page.goto(f'http://127.0.0.1:{PORT}/', wait_until='networkidle')
+        await page.wait_for_timeout(1200)
+        # 무료 검색 한도(하루 2회)에 걸려 페이월이 뜨지 않도록 이 QA 세션은 Pro 로 둔다.
+        await page.evaluate(
+            """() => {
+                const KEY = 'gurufollow.v1';
+                const raw = localStorage.getItem(KEY);
+                const s = raw ? JSON.parse(raw) : {};
+                s.pro = true;
+                localStorage.setItem(KEY, JSON.stringify(s));
+            }"""
+        )
+        await page.reload(wait_until='networkidle')
+        await page.wait_for_timeout(1600)
+        await page.get_by_label('Tab: Settings').click()
         await page.wait_for_timeout(400)
         await page.get_by_label('한국어').click()
         await page.wait_for_timeout(700)

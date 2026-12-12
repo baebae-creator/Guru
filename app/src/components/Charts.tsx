@@ -3,6 +3,8 @@ import { Text, View } from 'react-native';
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { C, S } from '../theme';
 import type { SectorSlice } from '../data/sectors';
+import { useStore } from '../store';
+import { useTranslate } from '../lib/i18n';
 
 /** 섹터 비중 도넛. 가운데에는 화면이 넣은 라벨이 들어간다. */
 export function Donut({
@@ -118,6 +120,8 @@ export function PriceChart({
   formatDate: (t: number) => string;
   formatPrice: (v: number) => string;
 }) {
+  const { lang } = useStore();
+  const t = useTranslate(lang);
   const [width, setWidth] = React.useState(0);
   const [active, setActive] = React.useState<number | null>(null);
   const gid = React.useMemo(() => `gfArea${++CHART_SEQ}`, []);
@@ -158,7 +162,7 @@ export function PriceChart({
   if (!points.length) {
     return (
       <View style={{ height, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surfaceAlt, borderRadius: S.radiusSm }}>
-        <Text style={{ fontSize: 12, color: C.textFaint }}>차트 데이터가 없습니다</Text>
+        <Text style={{ fontSize: 12, color: C.textFaint }}>{t('stock.noChart')}</Text>
       </View>
     );
   }

@@ -7,6 +7,8 @@ import { data } from '../data';
 import { koName } from '../data/ko';
 import { sectorOf } from '../data/sectors';
 import { loadQuotes, loadTreasury, percentText, priceText, type MarketChart, type Treasury } from '../lib/market';
+import { useStore } from '../store';
+import { useTranslate } from '../lib/i18n';
 import type { Route } from '../nav';
 
 const BTC_ETFS = ['IBIT', 'FBTC', 'GBTC', 'ARKB'];
@@ -34,6 +36,8 @@ export function CryptoPanel({
   symbol: string;
   go: (r: Route) => void;
 }) {
+  const { lang } = useStore();
+  const t = useTranslate(lang);
   const isBtc = symbol === 'BTC-USD';
   const isEth = symbol === 'ETH-USD';
   const tracked = isBtc || isEth;
@@ -74,15 +78,10 @@ export function CryptoPanel({
       <Card style={{ marginHorizontal: S.screenX, marginTop: 12 }} pad={16}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
           <Icon name="lock" size={15} color={C.textSub} strokeWidth={2} />
-          <Text style={[T.h3, { fontSize: 14 }]}>상장사·13F 공식 공시 없음</Text>
+          <Text style={[T.h3, { fontSize: 14 }]}>{t('crypto.noFilingTitle')}</Text>
         </View>
-        <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.textSub, marginTop: 8 }}>
-          알트코인은 상장사 트레저리나 13F 기관 보유 집계가 공식적으로 없습니다. 이 화면은 Yahoo Finance
-          시세·차트만 제공합니다.
-        </Text>
-        <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 6 }}>
-          BTC·ETH만 상장사 보유(CoinGecko)와 현물 ETF 13F를 함께 볼 수 있습니다.
-        </Text>
+        <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.textSub, marginTop: 8 }}>{t('crypto.noFilingBody')}</Text>
+        <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 6 }}>{t('crypto.noFilingNote')}</Text>
       </Card>
     );
   }
@@ -93,13 +92,13 @@ export function CryptoPanel({
     <>
       <Card style={{ marginHorizontal: S.screenX, marginTop: 12 }} pad={16}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={[T.h3, { fontSize: 14 }]}>기관·상장사 보유</Text>
+          <Text style={[T.h3, { fontSize: 14 }]}>{t('crypto.holdingsTitle')}</Text>
           <Pill label="CoinGecko" tone="neutral" />
         </View>
         {loading && !treasury ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 18 }}>
             <ActivityIndicator size="small" color={C.amber} />
-            <Text style={[T.meta, { fontSize: 11.5 }]}>보유 현황을 불러오는 중…</Text>
+            <Text style={[T.meta, { fontSize: 11.5 }]}>{t('crypto.loadingHoldings')}</Text>
           </View>
         ) : treasury ? (
           <>
@@ -115,8 +114,10 @@ export function CryptoPanel({
               </Text>
             </View>
             <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 2 }}>
-              상장사·기관이 공시한 {unit} 보유 합계 · 전체 발행량의 약{' '}
-              {((treasury.totalHoldings / (isBtc ? 19_800_000 : 120_700_000)) * 100).toFixed(2)}%
+              {t('crypto.holdingsSub', {
+                unit,
+                pct: ((treasury.totalHoldings / (isBtc ? 19_800_000 : 120_700_000)) * 100).toFixed(2),
+              })}
             </Text>
 
             <View style={{ height: S.rule, backgroundColor: C.border, marginTop: 12 }} />
@@ -129,7 +130,7 @@ export function CryptoPanel({
                       {c.name}
                     </Text>
                     <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 1 }}>
-                      {c.symbol || '비상장'} · {c.country || '—'}
+                      {c.symbol || t('crypto.unlisted')} · {c.country || '—'}
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
@@ -137,48 +138,43 @@ export function CryptoPanel({
                       {c.holdings.toLocaleString('en-US', { maximumFractionDigits: 0 })} {unit}
                     </Text>
                     <Text style={{ fontSize: 10.5, color: C.textSub, marginTop: 1, fontVariant: ['tabular-nums'] }}>
-                      발행량 {c.pctSupply.toFixed(2)}%
+                      {t('crypto.supplyPct', { pct: c.pctSupply.toFixed(2) })}
                     </Text>
                   </View>
                 </View>
               </View>
             ))}
-            <Text style={{ fontSize: 10, lineHeight: 15, color: C.textFaint, marginTop: 10 }}>
-              CoinGecko가 상장사·기관 공시를 모은 집계입니다. 13F(미국 기관)와 달리 각사 자기 공시 기준이라
-              한국·일본 상장사도 포함됩니다.
-            </Text>
+            <Text style={{ fontSize: 10, lineHeight: 15, color: C.textFaint, marginTop: 10 }}>{t('crypto.holdingsNote')}</Text>
           </>
         ) : (
-          <Text style={{ fontSize: 12, color: C.textSub, paddingVertical: 14 }}>
-            보유 현황을 불러오지 못했습니다. 시세·차트는 위에서 볼 수 있습니다.
-          </Text>
+          <Text style={{ fontSize: 12, color: C.textSub, paddingVertical: 14 }}>{t('crypto.holdingsFailed')}</Text>
         )}
       </Card>
 
       <View style={{ paddingHorizontal: S.screenX }}>
-        <SectionTitle label="ETF · 관련주 시세" />
+        <SectionTitle label={t('crypto.etfSection')} />
         <Card pad={0}>
-          {related.map((t, i) => {
-            const q = quotes[t];
-            const stock = data.stocks.find((s) => s.ticker === t);
+          {related.map((tk, i) => {
+            const q = quotes[tk];
+            const stock = data.stocks.find((s) => s.ticker === tk);
             const pct = q?.changePercent ?? null;
             const tone = pct == null ? C.textSub : pct >= 0 ? C.greenBright : C.redBright;
             return (
-              <View key={t}>
+              <View key={tk}>
                 {i > 0 ? <View style={{ height: S.rule, backgroundColor: C.border, marginLeft: 58 }} /> : null}
                 <Pressable
-                  onPress={() => go({ name: 'stock', symbol: t, label: koName(t) ?? q?.name ?? t })}
+                  onPress={() => go({ name: 'stock', symbol: tk, label: lang === 'ko' ? koName(tk) ?? q?.name ?? tk : q?.name ?? tk })}
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 14, opacity: pressed ? 0.7 : 1 })}
-                  accessibilityLabel={`${t} 종목`}
+                  accessibilityLabel={`${tk} — ${t('stock.watch')}`}
                 >
-                  <TickerBadge ticker={t} sector={sectorOf(t, q?.name ?? t)} size={32} />
+                  <TickerBadge ticker={tk} sector={sectorOf(tk, q?.name ?? tk)} size={32} />
                   <View style={{ flex: 1, marginLeft: 11, marginRight: 8 }}>
                     <Text style={{ fontSize: 13, fontWeight: '600', color: C.text }} numberOfLines={1}>
-                      {koName(t) ?? q?.shortName ?? q?.name ?? t}
+                      {lang === 'ko' ? koName(tk) ?? q?.shortName ?? q?.name ?? tk : q?.shortName ?? q?.name ?? tk}
                     </Text>
                     <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 1 }} numberOfLines={1}>
-                      {t}
-                      {stock ? ` · 구루 ${stock.holderCount}명 보유` : ' · 13F 없음'}
+                      {tk}
+                      {stock ? ` · ${t('crypto.holdersLine', { n: stock.holderCount })}` : ` · ${t('crypto.no13fLine')}`}
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
@@ -195,10 +191,7 @@ export function CryptoPanel({
             );
           })}
         </Card>
-        <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.textFaint, marginTop: 10 }}>
-          현물 ETF와 관련주는 미국 상장 종목이라 13F 대상입니다. 각 행을 누르면 종목 차트와 구루 보유를 볼 수
-          있습니다.
-        </Text>
+        <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.textFaint, marginTop: 10 }}>{t('crypto.etfNote')}</Text>
       </View>
     </>
   );

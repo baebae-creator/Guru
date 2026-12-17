@@ -3,7 +3,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { C, S, T } from '../theme';
 import { Avatar, Card, Disclaimer, Pill, SegmentedPills } from '../components/UI';
 import { CongressMemberRow } from '../components/Congress';
-import { data, guruName, rankedGurus } from '../data';
+import { Icon } from '../components/Icon';
+import { data, guruName, overlapStocks, rankedGurus } from '../data';
 import { congressMembers } from '../data/congress';
 import { useStore } from '../store';
 import { useTranslate } from '../lib/i18n';
@@ -106,6 +107,22 @@ export function RankingScreen({ go }: { go: (r: Route) => void }) {
                   ? t('rank.explain.y1')
                   : t('rank.explain.q')}
         </Text>
+      </View>
+
+      <View style={{ paddingHorizontal: S.screenX, paddingTop: 14 }}>
+        <Pressable
+          onPress={() => go({ name: 'overlap' })}
+          accessibilityLabel={t('rank.overlapCta')}
+          style={({ pressed }) => [styles.overlapCta, pressed && { opacity: 0.8 }]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={[T.h3, { fontSize: 14 }]}>{t('rank.overlapCta')}</Text>
+            <Text style={[T.meta, { marginTop: 3, fontSize: 11.5 }]}>
+              {t('rank.overlapCtaSub', { n: overlapStocks().length })}
+            </Text>
+          </View>
+          <Icon name="chevronRight" size={17} color={C.textSub} />
+        </Pressable>
       </View>
 
       {filter === 'congress' ? (
@@ -221,4 +238,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   foot: { paddingHorizontal: S.screenX, paddingTop: 16 },
+  overlapCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: C.surfaceAlt,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: S.radius,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    gap: 10,
+  },
 });

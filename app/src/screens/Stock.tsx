@@ -7,7 +7,7 @@ import { CryptoPanel } from '../components/CryptoPanel';
 import { ForecastCard } from '../components/ForecastCard';
 import { CongressOnStock } from '../components/Congress';
 import { Icon } from '../components/Icon';
-import { compactName, data, guruName, money, stockByCusip, weightText } from '../data';
+import { compactName, data, guruName, money, pctText, quarterShort, stockByCusip, stockEstAvg, stockWeightTrend, usd, weightText } from '../data';
 import { congressTradesForTicker, memberById } from '../data/congress';
 import { koName, koSector } from '../data/ko';
 import { sectorLabel, sectorOf, sectorColor } from '../data/sectors';
@@ -137,6 +137,9 @@ export function StockScreen({
   const boughtValue = bought.reduce((a, h) => a + h.value, 0);
   const soldValue = sold.reduce((a, h) => a + h.value, 0);
   const congressTrades = useMemo(() => congressTradesForTicker(sym), [sym]);
+  const avgInfo = s ? stockEstAvg(s) : null;
+  const avgNowPct = avgInfo?.avg != null && price != null ? (price / avgInfo.avg - 1) * 100 : null;
+  const weightTrend = s ? stockWeightTrend(s) : [];
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
@@ -454,6 +457,64 @@ export function StockScreen({
             <Text style={{ fontSize: 10.5, color: C.textFaint, marginTop: 10 }}>{t('stock.heldBy', { n: held.length })}</Text>
           </Card>
 
+          {avgInfo?.avg != null ? (
+            <Card style={{ marginHorizontal: S.screenX, marginTop: 12 }} pad={16}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={[T.h3, { fontSize: 14 }]}>{t('stock.estAvgTitle')}</Text>
+                <Pill label={t('stock.estAvgCoverage', { n: Math.round(avgInfo.coverage * 100) })} tone="neutral" />
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[T.numLg, { color: C.text }]}>{usd(avgInfo.avg)}</Text>
+                  <Text style={[T.meta, { marginTop: 3, fontSize: 11 }]} numberOfLines={2}>
+                    {t('stock.estAvgSub')}
+                  </Text>
+                </View>
+                {avgNowPct != null ? (
+                  <Text
+                    style={{
+                      fontSize: 14,
+                      fontWeight: '700',
+                      color: avgNowPct >= 0 ? C.greenBright : C.redBright,
+                      fontVariant: ['tabular-nums'],
+                      marginLeft: 8,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {t('stock.estAvgVsNow', { p: pctText(avgNowPct) })}
+                  </Text>
+                ) : null}
+              </View>
+              <Text style={[T.meta, { marginTop: 10, fontSize: 11 }]}>{t('stock.estAvgNote')}</Text>
+            </Card>
+          ) : null}
+
+          {weightTrend.length > 1 ? (
+            <Card style={{ marginHorizontal: S.screenX, marginTop: 12 }} pad={16}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={[T.h3, { fontSize: 14 }]}>{t('stock.weightTrend')}</Text>
+                <Text style={[T.meta, { fontSize: 11 }]}>{t('common.people', { n: weightTrend[weightTrend.length - 1].n })}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 16 }}>
+                {weightTrend.map((p, i) => {
+                  const max = Math.max(...weightTrend.map((x) => x.w), 1e-9);
+                  const h = Math.max(4, Math.round((p.w / max) * 70));
+                  const latest = i === weightTrend.length - 1;
+                  return (
+                    <View key={p.d} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: 96 }}>
+                      <Text style={{ fontSize: 9.5, color: latest ? C.text : C.textFaint, fontVariant: ['tabular-nums'], marginBottom: 4 }}>
+                        {p.n}
+                      </Text>
+                      <View style={{ width: '100%', height: h, borderRadius: 4, backgroundColor: latest ? C.greenBright : C.surfaceHi }} />
+                      <Text style={{ fontSize: 9.5, color: latest ? C.text : C.textFaint, marginTop: 5 }}>{quarterShort(p.d)}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+              <Text style={[T.meta, { marginTop: 10, fontSize: 11 }]}>{t('stock.weightTrendNote')}</Text>
+            </Card>
+          ) : null}
+
           <View style={{ paddingHorizontal: S.screenX }}>
             <Card style={{ marginTop: 12 }} pad={0}>
               <View
@@ -484,6 +545,16 @@ export function StockScreen({
                       <Text style={[T.meta, { marginTop: 2, fontSize: 10.5 }]} numberOfLines={1}>
                         {h.fundShort}
                       </Text>
+                      {h.estAvg != null ? (
+                        <Text style={{ fontSize: 10, color: C.textFaint, marginTop: 2 }} numberOfLines={1}>
+                          {t('stock.estAvgNow', { p: usd(h.estAvg) })}
+                          {h.premiumPct != null ? (
+                            <Text style={{ color: h.premiumPct >= 0 ? C.greenBright : C.redBright, fontWeight: '700' }}>
+                              {` · ${pctText(h.premiumPct)}`}
+                            </Text>
+                          ) : null}
+                        </Text>
+                      ) : null}
                     </View>
                     <Text style={{ width: 54, textAlign: 'right', fontSize: 13, fontWeight: '600', color: C.text, fontVariant: ['tabular-nums'] }}>
                       {weightText(h.weight)}
@@ -502,6 +573,8 @@ export function StockScreen({
               <InfoRow k={t('stock.totalReported')} v={s.totalValueLabel} />
               <View style={styles.rule} />
               <InfoRow k={t('stock.boughtThisQ')} v={t('common.people', { n: bought.length })} tone={C.greenBright} />
+              <View style={styles.rule} />
+              <InfoRow k={t('stock.newBuyers')} v={t('common.people', { n: s.newBuyers ?? 0 })} tone={C.greenBright} />
               <View style={styles.rule} />
               <InfoRow k={t('stock.soldThisQ')} v={t('common.people', { n: sold.length })} tone={C.redBright} />
               <View style={styles.rule} />

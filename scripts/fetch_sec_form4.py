@@ -45,6 +45,71 @@ INSIDERS = [
          role="Strategy 창업자·의장", note="마이크로스트래티지(Strategy) 의장의 개인 내부자 공시입니다."),
     dict(id="jensen", ko="젠슨 황", en="Jensen Huang", cik="0001197649", ticker="NVDA",
          role="NVIDIA CEO", note="NVIDIA CEO 개인 내부자 공시입니다.", mergeInto="nvidia"),
+    # ── 2026-12-17 추가: 주요 상장사 창업자·CEO·이사 (SEC CIK 검증) ─────────────
+    dict(id="pichai", ko="순다르 피차이", en="Sundar Pichai", cik="0001534753", ticker="GOOGL",
+         role="Alphabet CEO", note="알파벳 CEO 개인 내부자 공시입니다."),
+    dict(id="jassy", ko="앤디 재시", en="Andy Jassy", cik="0001374545", ticker="AMZN",
+         role="Amazon CEO", note="아마존 CEO 개인 내부자 공시입니다."),
+    dict(id="su", ko="리사 수", en="Lisa Su", cik="0001405109", ticker="AMD",
+         role="AMD CEO", note="AMD CEO 개인 내부자 공시입니다."),
+    dict(id="hocktan", ko="훅 탄", en="Hock Tan", cik="0001211588", ticker="AVGO",
+         role="Broadcom CEO", note="브로드컴 CEO 개인 내부자 공시입니다."),
+    dict(id="lipbu", ko="립부 탄", en="Lip-Bu Tan", cik="0001008463", ticker="INTC",
+         role="Intel CEO", note="인텔 CEO 개인 내부자 공시입니다."),
+    dict(id="amon", ko="크리스티아노 아몬", en="Cristiano Amon", cik="0001559665", ticker="QCOM",
+         role="Qualcomm CEO", note="퀄컴 CEO 개인 내부자 공시입니다."),
+    dict(id="peters", ko="그렉 피터스", en="Greg Peters", cik="0001583109", ticker="NFLX",
+         role="Netflix 공동 CEO", note="넷플릭스 공동 CEO 개인 내부자 공시입니다."),
+    dict(id="benioff", ko="마크 베니오프", en="Marc Benioff", cik="0001294693", ticker="CRM",
+         role="Salesforce CEO", note="세일즈포스 CEO 개인 내부자 공시입니다."),
+    dict(id="catz", ko="사프라 캐츠", en="Safra Catz", cik="0001205005", ticker="ORCL",
+         role="Oracle CEO", note="오라클 CEO 개인 내부자 공시입니다."),
+    dict(id="dell", ko="마이클 델", en="Michael Dell", cik="0000908724", ticker="DELL",
+         role="Dell CEO", note="델 테크놀로지 CEO 겸 창업자 개인 내부자 공시입니다."),
+    dict(id="dimon", ko="제이미 다이먼", en="Jamie Dimon", cik="0001195345", ticker="JPM",
+         role="JPMorgan CEO", note="JP모건 CEO 개인 내부자 공시입니다."),
+    dict(id="moynihan", ko="브라이언 모이니핸", en="Brian Moynihan", cik="0001195071", ticker="BAC",
+         role="Bank of America CEO", note="뱅크오브아메리카 CEO 개인 내부자 공시입니다."),
+    dict(id="karp", ko="알렉스 카프", en="Alex Karp", cik="0001823951", ticker="PLTR",
+         role="Palantir CEO", note="팔란티어 CEO 개인 내부자 공시입니다."),
+    dict(id="armstrong", ko="브라이언 암스트롱", en="Brian Armstrong", cik="0001851492", ticker="COIN",
+         role="Coinbase CEO", note="코인베이스 CEO 개인 내부자 공시입니다."),
+    dict(id="spiegel", ko="에번 스피겔", en="Evan Spiegel", cik="0001699293", ticker="SNAP",
+         role="Snap CEO", note="스냅 CEO 개인 내부자 공시입니다."),
+    dict(id="chesky", ko="브라이언 체스키", en="Brian Chesky", cik="0001834152", ticker="ABNB",
+         role="Airbnb CEO", note="에어비앤비 CEO 개인 내부자 공시입니다."),
+    dict(id="khosrowshahi", ko="다라 코스로샤히", en="Dara Khosrowshahi", cik="0001184237", ticker="UBER",
+         role="Uber CEO", note="우버 CEO 개인 내부자 공시입니다."),
+    dict(id="xu", ko="토니 쉬", en="Tony Xu", cik="0001832617", ticker="DASH",
+         role="DoorDash CEO", note="도어대시 CEO 개인 내부자 공시입니다."),
+    dict(id="hastings", ko="리드 헤이스팅스", en="Reed Hastings", cik="0001033331", ticker="NFLX",
+         role="Netflix 공동창업자·이사", note="넷플릭스 공동창업자·이사의 개인 내부자 공시입니다."),
+    dict(id="iger", ko="밥 아이거", en="Bob Iger", cik="0001207394", ticker="DIS",
+         role="Disney CEO", note="디즈니 CEO 개인 내부자 공시입니다."),
+    dict(id="niccol", ko="브라이언 니콜", en="Brian Niccol", cik="0001628588", ticker="SBUX",
+         role="Starbucks CEO", note="스타벅스 CEO 개인 내부자 공시입니다."),
+    dict(id="barra", ko="메리 배라", en="Mary Barra", cik="0001492154", ticker="GM",
+         role="General Motors CEO", note="제너럴모터스 CEO 개인 내부자 공시입니다."),
+    dict(id="scaringe", ko="RJ 스커린지", en="RJ Scaringe", cik="0001891517", ticker="RIVN",
+         role="Rivian CEO", note="리비안 CEO 개인 내부자 공시입니다."),
+    dict(id="bancel", ko="스테판 방셀", en="Stéphane Bancel", cik="0001443340", ticker="MRNA",
+         role="Moderna CEO", note="모더나 CEO 개인 내부자 공시입니다."),
+    dict(id="bourla", ko="앨버트 불라", en="Albert Bourla", cik="0001595703", ticker="PFE",
+         role="Pfizer CEO", note="화이자 CEO 개인 내부자 공시입니다."),
+    dict(id="ricks", ko="데이비드 릭스", en="David Ricks", cik="0001538604", ticker="LLY",
+         role="Eli Lilly CEO", note="일라이 릴리 CEO 개인 내부자 공시입니다."),
+    dict(id="duato", ko="호아킨 두아토", en="Joaquin Duato", cik="0001673401", ticker="JNJ",
+         role="Johnson & Johnson CEO", note="존슨앤드존슨 CEO 개인 내부자 공시입니다."),
+    dict(id="boatwright", ko="스콧 보트라이트", en="Scott Boatwright", cik="0001716538", ticker="CMG",
+         role="Chipotle CEO", note="치폴레 CEO 개인 내부자 공시입니다."),
+    dict(id="hill", ko="엘리엇 힐", en="Elliott Hill", cik="0001371578", ticker="NKE",
+         role="Nike CEO", note="나이키 CEO 개인 내부자 공시입니다."),
+    dict(id="siebel", ko="톰 시벨", en="Thomas Siebel", cik="0001031530", ticker="AI",
+         role="C3.ai CEO", note="C3.ai CEO 개인 내부자 공시입니다."),
+    dict(id="fink", ko="래리 핑크", en="Larry Fink", cik="0001059245", ticker="BLK",
+         role="BlackRock CEO", note="블랙록 CEO 개인 내부자 공시입니다."),
+    dict(id="dorsey", ko="잭 도시", en="Jack Dorsey", cik="0001590945", ticker="XYZ",
+         role="Block CEO", note="블록(구 스퀘어) CEO 개인 내부자 공시입니다."),
 ]
 
 CODE_LABEL = {
@@ -142,7 +207,9 @@ def parse_form4(raw: str) -> dict | None:
 
 
 def latest_price(ticker: str) -> float | None:
-    cache_path = os.path.join(CACHE, "form4_prices.json")
+    # 날짜별 캐시 — 자동 갱신 워크플로가 매일 최신 종가를 받도록 날짜를 키에 넣는다.
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    cache_path = os.path.join(CACHE, f"form4_prices_{today}.json")
     cache = json.load(open(cache_path)) if os.path.exists(cache_path) else {}
     if ticker in cache:
         return cache[ticker]

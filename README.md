@@ -8,7 +8,9 @@
 가짜 보유 종목·목표주가는 넣지 않았습니다.
 
 - 최신 데이터: **2026년 3분기 13F** (기준일 2026-09-30, 2026-11-12~11-17 접수)
-- 13F 보유가 있는 펀드 **30곳**(13F 제출 32명), 종목 **700개**, 동시 매수 레이더 **150건**, 13D/13G **24건**
+- 구루 **122명** — 13F 기관·거장·국부펀드 83명(13F 보유 81명) + Form 4 내부자 40명(젠슨 황은 NVIDIA 13F 와 합산해 한 명)
+- 종목 **700개**, 동시 매수 레이더 **150건**, 구루 컨센서스(Overlap) **60종목**, FRESH 13D(13D/13G 본문 파싱) **80건**(13D 25건)
+- 예상 평단가·현재가 괴리율, 최근 6분기 보유 비중 추이, SEC EDGAR 자동 갱신 워크플로(`.github/workflows/update-sec-data.yml`) 포함
 
 ## 화면 (영어 = 출시 기준)
 
@@ -154,25 +156,50 @@ python3 scripts/fetch_congress_trades.py --debug 3  # 파싱 표 확인
 ## 데이터 파이프라인
 
 ```bash
-python3 scripts/fetch_sec_13f.py          # SEC 13F 수집 → app/src/data/gurus_13f.json
+python3 scripts/fetch_sec_13f.py          # SEC 13F + 13D/13G 본문 파싱 → app/src/data/gurus_13f.json
 python3 scripts/fetch_sec_13f.py --no-prices   # 가격 조회 없이 13F만(오프라인 확인용)
 python3 scripts/fetch_sec_form4.py            # Form 4 내부자 공시 → app/src/data/form4_gurus.json
-python3 scripts/gen_ko_symbols.py             # 한글 사전 JSON → Edge Function 사본
+python3 scripts/test_sec_parsers.py           # 13D/13G 파서·평단가 계산 단위 테스트
+python3 scripts/validate_data.py              # 앱 데이터 무결성 검증(커밋 전)
+cd app && npm test && npm run typecheck       # JS 데이터 테스트 + TypeScript 검사
 ```
+
+**자동 갱신**: `.github/workflows/update-sec-data.yml` 이 매일 06:30 KST(21:30 UTC)와 수동 실행
+(`workflow_dispatch`)으로 13F·Form 4·13D/13G 를 다시 받아, 실제 내용이 바뀐 경우에만 커밋·푸시합니다
+(`generatedAt` 만 달라진 경우는 건너뜀). `app/src/data/*.json` 이 바뀌면 기존 `build-apk` 워크플로가
+새 APK 를 자동으로 빌드합니다. SEC 요청은 User-Agent 연락처를 보내고 초당 10회 이하(0.15초 간격)이며,
+`.sec-cache/` 는 Actions 캐시로 이어서 씁니다. 제출목록·`index.json` 처럼 바뀌는 문서는 6시간 TTL 뒤
+다시 받아 새 공시를 놓치지 않습니다.
+
+> 워크플로 파일은 GitHub App 의 `workflows` 권한이 있어야 푸시할 수 있어, 템플릿을
+> `deploy/update-sec-data.workflow.yml` 에 둡니다. 활성화하려면 한 번 복사해 커밋하면 됩니다:
+> `cp deploy/update-sec-data.workflow.yml .github/workflows/update-sec-data.yml`
 
 동작 순서:
 
 1. `data.sec.gov/submissions/CIK##########.json`에서 각 펀드의 **13F-HR** 목록을 받아
-   information table XML이 실제로 들어 있는 최신 공시를 고릅니다(13F-NT만 낸 분기는 건너뛰고
+   information table XML이 실제로 들어 있는 최근 6개 분기 공시를 고릅니다(13F-NT만 낸 분기는 건너뛰고
    마지막 13F-HR 기준으로 표시하며 그 사실을 `dataNote`에 남깁니다 — 예: 퍼싱스퀘어, 2026-03-31).
 2. `www.sec.gov/Archives/.../index.json`에서 `.xml` 파일을 찾아 `<informationTable>`을 파싱합니다.
    같은 CUSIP·콜/풋 라인은 합산하고, 전 분기 공시와 비교해 `new / increase / decrease / unchanged /
-   soldOut`을 계산합니다.
-3. CUSIP→티커는 OpenFIGI(무료, 키 불필요)로, 가격은 Yahoo Finance 차트 API(수정 종가)로 받습니다.
-4. **13F 계산 수익률**: 분기말에 보고된 상위 25종목을 그 시점 금액 비중으로 가중해 1년/분기 가격
-   수익률을 계산합니다. 실제 펀드 수익률이 아니라 공시된 상위 보유 종목의 추정치이며, 화면에는
-   "포트폴리오의 N%만 가격 반영"처럼 표본 비중을 함께 적습니다.
-5. 13D/13G는 각 펀드의 `SCHEDULE 13D/G` 공시 원본 XML에서 대상 회사명을 뽑아 최근 24건을 싣습니다.
+   soldOut`을 계산합니다. 일부 제출인의 천 달러 단위 가액은 가액÷주식수 중앙값($2 미만)으로 자동 판별해
+   1000배 보정합니다.
+3. **다분기 보유 비중 추이**: 구루별 최근 6분기 보고에서 종목별 비중(`holdings[].trend`, 오래된 분기 →
+   최신)과 분기별 총액(`history[]`)을 저장합니다. 구루 상세는 종목 행마다 미니 막대를, 종목 상세는
+   "기관 보유 비중 추이 · 6분기" 막대를 보여 줍니다.
+4. **예상 평균 매입단가(Est. Avg Price)**: 분기 13F 보고 가액÷주식수(분기말 시세)로 그 분기의 주가를 구하고,
+   직전 분기보다 늘어난 주식 수만 그 가격으로 샀다고 가정해 6분기 가중평균을 냅니다(`estAvg`).
+   Yahoo 종가와의 정수배 차이(예: 10:1)로 주식분할을 보정하고, 현재가 대비 괴리율(`premiumPct`)을 붙입니다.
+   실제 매입단가가 아닌 추정치이며 화면에 그 사실을 적습니다.
+5. **CUSIP→티커**: OpenFIGI(무료, 키 불필요, 미국 거래소만), **시세**: Yahoo Finance spark 배치 API
+   (20종목/요청, 최대 5년 일별 종가)로 현재가와 1년/분기 수익률을 계산합니다.
+   **13F 계산 수익률**: 분기말에 보고된 상위 20종목을 그 시점 금액 비중으로 가중해 1년/분기 가격
+   수익률을 계산합니다. 실제 펀드 수익률이 아니라 공시된 상위 보유 종목의 추정치입니다.
+6. **FRESH 13D**: 각 구루 CIK 의 최근 13D(180일, 최대 45건)·13G(45일, 최대 45건) 원문 XML 에서
+   대상 회사·CIK·CUSIP·티커(SEC company_tickers.json)·지분율(`percentOfClass`/`classPercent`)·주식 수·
+   취득 사유(`transactionPurpose`/Item 4)를 파싱해 `fresh13d` 로 싣고, 홈 피드·구루 상세·전체 화면에 노출합니다.
+7. **구루 컨센서스(Overlap)**: 옵션을 제외한 13F 보유를 종목별로 모아 보유 구루 수·매수/신규 매수/매도 수와
+   금액 합계를 계산해 `overlap` 상위 60종목을 만듭니다(랭킹 화면 + 전용 Overlap 화면).
 
 응답은 `.sec-cache/`에 캐시되어 다시 실행하면 받은 것부터 재사용합니다(SEC 요청은 초당 10회 이하,
 User-Agent에 연락처 포함).

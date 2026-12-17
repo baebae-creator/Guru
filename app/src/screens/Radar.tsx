@@ -15,7 +15,8 @@ import {
 import { FlowBar } from '../components/Charts';
 import { Icon } from '../components/Icon';
 import { CongressSection } from '../components/Congress';
-import { compactName, data, flowTotals, guruName, latestLabel, money, weightText } from '../data';
+import { compactName, data, flowTotals, fresh13dList, guruName, latestLabel, money, overlapStocks, stockByCusip, weightText } from '../data';
+import { Fresh13DCard } from '../components/Fresh13D';
 import { congressMembers, recentCongressTrades } from '../data/congress';
 import { koName } from '../data/ko';
 import { sectorOf } from '../data/sectors';
@@ -36,6 +37,23 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
   const followed = data.gurus.filter((g) => follows.includes(g.id) && g.holdings.length > 0);
   const flow = useMemo(() => flowTotals(), []);
   const congressTrades = useMemo(() => recentCongressTrades(4, true), []);
+  const fresh = useMemo(() => fresh13dList().slice(0, 4), []);
+  const overlapAll = useMemo(() => overlapStocks(), []);
+  const overlap = overlapAll.slice(0, 5);
+
+  const openFresh = (b: ReturnType<typeof fresh13dList>[number]) => {
+    const stock = b.cusip ? stockByCusip(b.cusip) : undefined;
+    if (stock || b.ticker) {
+      go({
+        name: 'stock',
+        cusip: stock?.cusip ?? b.cusip ?? undefined,
+        symbol: stock?.ticker ?? b.ticker ?? undefined,
+        label: b.issuer ?? undefined,
+      });
+    } else {
+      go({ name: 'guru', id: b.guruId });
+    }
+  };
 
   const recent = useMemo(() => {
     const rows: { g: Guru; h: Holding }[] = [];
@@ -65,7 +83,7 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
         <Text style={[T.micro, { marginTop: 16 }]}>{t('radar.latestFiling', { quarter: latestLabel(lang).replace(' 13F', '') })}</Text>
         <Text style={[T.display, { marginTop: 8 }]}>{t('radar.headline')}</Text>
         <Text style={[T.meta, { marginTop: 8 }]}>
-          {t('radar.stats', { funds: data.gurusWithData, insiders: data.form4Count ?? 0, tickers: data.consensus.length })}
+          {t('radar.stats', { funds: data.guruCount, insiders: data.form4Count ?? 0, tickers: data.consensus.length })}
         </Text>
       </View>
 
@@ -254,33 +272,60 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
       ) : null}
 
       <View style={{ paddingHorizontal: S.screenX }}>
-        <SectionTitle label={t('radar.bulk')} />
+        <SectionTitle
+          label={t('radar.fresh13d')}
+          right={t('radar.fresh13dAll')}
+          onRight={() => go({ name: 'fresh13d' })}
+        />
         <Card pad={0}>
-          {data.bulk.slice(0, 6).map((b, i) => (
-            <View key={b.accession}>
-              {i > 0 ? <View style={[styles.rowRule, { marginLeft: 16 }]} /> : null}
-              <View style={styles.bulkRow}>
-                <View style={{ width: 46 }}>
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: C.text, fontVariant: ['tabular-nums'] }}>
-                    {b.filedDate.slice(5).replace('-', '.')}
-                  </Text>
-                  <Text style={{ fontSize: 10, color: C.textFaint, marginTop: 2 }}>{b.form.replace(' (수정)', '')}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[T.bodySm, { color: C.text, fontWeight: '600' }]} numberOfLines={1}>
-                    {compactName(b.issuer ?? '') || t('radar.unknownIssuer')}
-                    {b.percent ? ` ${b.percent}%` : ''}
-                  </Text>
-                  <Text style={[T.meta, { marginTop: 2 }]} numberOfLines={1}>
-                    {lang === 'en' ? guruName(data.gurus.find((g) => g.id === b.guruId), 'en') : b.nameKo} · {b.fundShort}
-                  </Text>
-                </View>
-                {b.percent ? <Pill label={`${b.percent}%`} tone="amber" /> : null}
-              </View>
+          {fresh.map((b, i) => (
+            <View key={b.id ?? `${b.guruId}-${b.accession}-${i}`}>
+              {i > 0 ? <View style={styles.rowRule} /> : null}
+              <Fresh13DCard item={b} lang={lang} compact onPress={() => openFresh(b)} />
             </View>
           ))}
-          {data.bulk.length === 0 ? <Text style={[T.meta, { padding: 16 }]}>{t('radar.bulkEmpty')}</Text> : null}
+          {fresh.length === 0 ? <Text style={[T.meta, { padding: 16 }]}>{t('radar.bulkEmpty')}</Text> : null}
         </Card>
+        <Text style={[T.meta, { marginTop: 8, fontSize: 11 }]}>{t('radar.freshNote')}</Text>
+      </View>
+
+      <View style={{ paddingHorizontal: S.screenX }}>
+        <SectionTitle
+          label={t('radar.overlap')}
+          right={t('radar.overlapAll')}
+          onRight={() => go({ name: 'overlap' })}
+        />
+        <Card pad={0}>
+          {overlap.map((o, i) => (
+            <View key={o.cusip}>
+              {i > 0 ? <View style={styles.rowRule} /> : null}
+              <Pressable
+                style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+                onPress={() => go({ name: 'stock', cusip: o.cusip, symbol: o.ticker })}
+                accessibilityLabel={`${compactName(o.issuer)} — ${t('overlap.title')}`}
+              >
+                <Text style={styles.rank}>{String(i + 1).padStart(2, '0')}</Text>
+                <TickerBadge ticker={o.ticker} sector={sectorOf(o.ticker, o.issuer)} size={34} />
+                <View style={{ flex: 1, marginLeft: 11 }}>
+                  <Text style={[T.h3, { fontSize: 14.5 }]} numberOfLines={1}>
+                    {lang === 'en' ? compactName(o.issuer) : koName(o.ticker) ?? compactName(o.issuer)}
+                  </Text>
+                  <Text style={[T.meta, { marginTop: 2 }]} numberOfLines={1}>
+                    {o.ticker ? `${o.ticker} · ` : ''}
+                    {t('overlap.holders', { n: o.holderCount })} · {t('radar.overlapNew', { n: o.newBuyerCount })}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'flex-end', gap: 5 }}>
+                  <Pill label={t('overlap.buying', { n: o.buyerCount })} tone="green" />
+                  <Text style={[T.meta, { fontSize: 11 }]}>{o.totalValueLabel}</Text>
+                </View>
+              </Pressable>
+            </View>
+          ))}
+        </Card>
+        <Text style={[T.meta, { marginTop: 8, fontSize: 11 }]}>
+          {t('radar.overlapNote', { n: overlapAll.length })}
+        </Text>
       </View>
 
       {!pro ? <AdSlot onUpgrade={() => openPro('general')} /> : null}

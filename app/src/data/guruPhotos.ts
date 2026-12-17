@@ -1,8 +1,9 @@
 import type { ImageSourcePropType } from 'react-native';
 
 /**
- * 구루·내부자 39명의 실사 얼굴 사진. 256×256 정사각 크롭, 로컬 에셋이라
- * 네트워크 없이도 항상 뜬다. 파일이 없는 id는 아바타가 머리글자로 돌아간다.
+ * 구루·내부자 구 39명의 실사 얼굴 사진. 256×256 정사각 크롭, 로컬 에셋이라
+ * 네트워크 없이도 항상 뜬다. 2026-12-17 대폭 확장한 신규 구루(122명 중 사진 없는 id)는
+ * Avatar 가 이름 머리글자·색 원형으로 깔끔하게 폴백한다.
  */
 const PHOTOS: Record<string, ImageSourcePropType> = {
   simons: require('../../assets/gurus/simons.jpg'),

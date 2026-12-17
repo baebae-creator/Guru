@@ -55,6 +55,42 @@ export function Donut({
   );
 }
 
+/** 분기별 보유 비중 추이 미니 막대(오래된 분기 → 최신). 값이 없으면 빈 칸. */
+export function TrendBars({
+  values,
+  width = 54,
+  height = 16,
+  color = C.greenBright,
+}: {
+  values: (number | null)[];
+  width?: number;
+  height?: number;
+  color?: string;
+}) {
+  const max = Math.max(...values.map((v) => v ?? 0), 1e-9);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, width, height }}>
+      {values.map((v, i) => {
+        const has = v != null && v > 0;
+        const h = has ? Math.max(2, Math.min(height, ((v as number) / max) * height)) : 2;
+        const latest = i === values.length - 1;
+        return (
+          <View
+            key={i}
+            style={{
+              flex: 1,
+              height: h,
+              borderRadius: 1.5,
+              backgroundColor: has ? color : C.surfaceHi,
+              opacity: has ? (latest ? 1 : 0.45 + (0.4 * i) / Math.max(values.length - 1, 1)) : 1,
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
 /** 매도(빨강) ↔ 매수(초록) 비율 막대. */
 export function FlowBar({
   sold,

@@ -18,6 +18,8 @@ import { GuruScreen } from './src/screens/Guru';
 import { StockScreen } from './src/screens/Stock';
 import { SettingsScreen } from './src/screens/Settings';
 import { CongressListScreen, CongressScreen } from './src/screens/Congress';
+import { OverlapScreen } from './src/screens/Overlap';
+import { Fresh13DScreen } from './src/screens/Fresh13D';
 import { Onboarding } from './src/screens/Onboarding';
 
 const TAB_KEYS: { key: Tab; labelKey: string; icon: IconName }[] = [
@@ -86,6 +88,10 @@ function Shell() {
         return <CongressListScreen lang={lang} go={go} back={back} />;
       case 'congress':
         return <CongressScreen id={route.id} lang={lang} go={go} back={back} />;
+      case 'overlap':
+        return <OverlapScreen go={go} back={back} />;
+      case 'fresh13d':
+        return <Fresh13DScreen go={go} back={back} />;
     }
   })();
 

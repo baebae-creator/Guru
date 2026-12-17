@@ -1,4 +1,4 @@
-import type { Dataset, Guru, Stock } from '../types';
+import type { Dataset, Fresh13D, Guru, OverlapStock, Stock } from '../types';
 import raw from './gurus_13f.json';
 import rawForm4 from './form4_gurus.json';
 import { koName } from './ko';
@@ -182,6 +182,109 @@ export function flowTotals(): { bought: number; sold: number; held: number; buys
 }
 
 export const rankedGurus = (): Guru[] => [...data.gurus].sort((a, b) => a.rank - b.rank);
+
+/** 구루 컨센서스(Overlap) 랭킹. 데이터가 없으면 종목 목록에서 보유 구루 수 순으로 만든다. */
+export function overlapStocks(): OverlapStock[] {
+  if (data.overlap && data.overlap.length) return data.overlap;
+  return [...data.stocks]
+    .sort((a, b) => b.holderCount - a.holderCount || b.totalValue - a.totalValue)
+    .slice(0, 60)
+    .map((s) => ({
+      cusip: s.cusip,
+      issuer: s.issuer,
+      ticker: s.ticker,
+      titleOfClass: s.titleOfClass,
+      holderCount: s.holderCount,
+      buyerCount: s.buyers,
+      newBuyerCount: s.newBuyers ?? 0,
+      sellerCount: s.sellers,
+      totalValue: s.totalValue,
+      totalValueLabel: s.totalValueLabel,
+      holders: s.holders.slice(0, 16),
+    }));
+}
+
+/** FRESH 13D 피드(공시 본문 파싱). 구버전 데이터는 bulk 로 대체한다. */
+export function fresh13dList(): Fresh13D[] {
+  if (data.fresh13d && data.fresh13d.length) return data.fresh13d;
+  return (data.bulk ?? []) as unknown as Fresh13D[];
+}
+
+export const fresh13dForGuru = (guruId: string): Fresh13D[] =>
+  fresh13dList().filter((f) => f.guruId === guruId);
+
+/** 13D/13G 원문에 지분율이 5% 미만으로 신고됐는지 표시하는 글자. */
+export function freshPct(f: Fresh13D): string {
+  if (f.percent != null) return `${f.percent}%`;
+  if (f.below5) return '<5%';
+  return '—';
+}
+
+/** ISO 날짜에서 오늘까지 지난 날 수(미래·빈 값은 null). */
+export function daysSince(iso?: string | null): number | null {
+  if (!iso) return null;
+  const t = new Date(`${iso}T00:00:00Z`).getTime();
+  if (!Number.isFinite(t)) return null;
+  const diff = Math.floor((Date.now() - t) / 86_400_000);
+  return diff >= 0 ? diff : 0;
+}
+
+/** 달러 단가 표기($123.45). */
+export function usd(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  if (Math.abs(v) >= 1000) return `$${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  if (Math.abs(v) >= 1) return `$${v.toFixed(2)}`;
+  return `$${v.toFixed(4)}`;
+}
+
+/** 분기 말일 표기: 2026-09-30 → '26 Q3' */
+export function quarterShort(iso: string): string {
+  const [y, m] = iso.split('-');
+  const q = Math.floor((Number(m) - 1) / 3) + 1;
+  return `'${y.slice(2)} Q${q}`;
+}
+
+/**
+ * 종목의 구루 예상 평단가(금액 가중평균)와 커버리지(보고 금액 중 추정이 있는 비율).
+ */
+export function stockEstAvg(s: Stock): { avg: number | null; coverage: number } {
+  let num = 0;
+  let den = 0;
+  let all = 0;
+  for (const h of s.holders) {
+    all += h.value;
+    if (h.estAvg != null && h.estAvg > 0 && Number.isFinite(h.estAvg)) {
+      num += h.estAvg * h.value;
+      den += h.value;
+    }
+  }
+  return { avg: den > 0 ? num / den : null, coverage: all > 0 ? den / all : 0 };
+}
+
+/**
+ * 종목의 분기별 기관 보유 비중 합계(추적 구루들의 포트폴리오 내 비중 합).
+ * 각 구루의 holdings[].trend(분기 정렬)를 종목 CUSIP 으로 모은다.
+ */
+export function stockWeightTrend(s: Stock): { d: string; w: number; n: number }[] {
+  const qd = data.quarterDates ?? [];
+  if (!qd.length) return [];
+  const out = qd.map((d) => ({ d, w: 0, n: 0 }));
+  for (const h of s.holders) {
+    const g = guruById(h.guruId);
+    if (!g || !g.quarters || !g.holdings) continue;
+    const hh = g.holdings.find((x) => x.cusip === s.cusip && !x.option);
+    if (!hh || !hh.trend) continue;
+    g.quarters.forEach((d, qi) => {
+      const v = hh.trend?.[qi];
+      const idx = out.findIndex((x) => x.d === d);
+      if (v != null && idx >= 0) {
+        out[idx].w += v;
+        if (v > 0) out[idx].n += 1;
+      }
+    });
+  }
+  return out;
+}
 
 /** 보유 구루가 많은 종목. 같은 회사의 복수 상장(예: GOOGL·GOOG)은 하나로 묶는다. */
 export function topByHolders(n = 5): Stock[] {

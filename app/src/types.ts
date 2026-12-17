@@ -12,6 +12,14 @@ export interface Holding {
   prevShares: number;
   sharesDelta: number | null;
   ticker?: string;
+  /** 분기별 포트폴리오 비중 추이(오래된 분기 → 최신, 최대 6분기). */
+  trend?: (number | null)[];
+  /** 최근 6분기 13F 보고 가액÷주식수로 추정한 예상 평균 매입단가(분할 보정). */
+  estAvg?: number | null;
+  /** 최신 종가. */
+  price?: number | null;
+  /** 현재가 ÷ 예상 평단가 − 1 (%). */
+  premiumPct?: number | null;
 }
 
 export interface SoldOut {
@@ -62,6 +70,15 @@ export interface Form4Info {
   transactions: Form4Transaction[];
 }
 
+export interface GuruHistoryPoint {
+  /** 보고 분기 말일 YYYY-MM-DD */
+  d: string;
+  /** 13F 보고 총액(달러) */
+  v: number;
+  /** 보고 종목 수 */
+  n: number;
+}
+
 export interface Guru {
   /** 13F 기관·펀드(기본) 또는 Form 4 내부자 공시 인물. */
   kind?: '13f' | 'form4';
@@ -91,6 +108,10 @@ export interface Guru {
   holdingsShown?: number;
   holdingsTotal?: number;
   prevReportDate?: string | null;
+  /** 이 구루가 가진 13F 보고 분기 목록(오래된 분기 → 최신). holdings[].trend 와 같은 순서. */
+  quarters?: string[];
+  /** 분기별 13F 총액·종목 수 추이(오래된 분기 → 최신). */
+  history?: GuruHistoryPoint[];
   rank: number;
 }
 
@@ -125,6 +146,8 @@ export interface StockHolder {
   value: number;
   sharesDelta: number | null;
   reportDate: string | null;
+  estAvg?: number | null;
+  premiumPct?: number | null;
 }
 
 export interface Stock {
@@ -138,6 +161,8 @@ export interface Stock {
   holderCount: number;
   buyers: number;
   sellers: number;
+  /** 이번 분기 새로 산(new) 구루 수 */
+  newBuyers?: number;
 }
 
 export interface BulkChange {
@@ -153,6 +178,51 @@ export interface BulkChange {
   url: string;
 }
 
+/** FRESH 13D: 13D/13G 공시 본문에서 파싱한 대상·지분율·취득 사유. */
+export interface Fresh13D {
+  id?: string;
+  guruId: string;
+  nameKo: string;
+  fundShort: string;
+  /** SC 13D | SC 13D/A | SC 13G | SC 13G/A */
+  form: string;
+  rawForm?: string;
+  filedDate: string;
+  eventDate?: string | null;
+  accession?: string;
+  issuer: string | null;
+  issuerCik?: string | null;
+  ticker?: string | null;
+  cusip?: string | null;
+  percent?: number | null;
+  shares?: number | null;
+  /** 발행사 지분이 5% 미만이라고 신고한 13G/A */
+  below5?: boolean;
+  /** 공시 원문의 취득·변동 사유(Item 4) 발췌 */
+  purpose?: string | null;
+  rule?: string | null;
+  /** 짧은 한국어 분류(행동주의 투자·이사회 개입·매각·합병 추진 등) */
+  purposeKo?: string | null;
+  /** activist = 13D, passive = 13G */
+  stance?: 'activist' | 'passive' | string;
+  url: string;
+}
+
+/** 구루 컨센서스(Overlap): 여러 구루가 함께 보유한 종목. */
+export interface OverlapStock {
+  cusip: string;
+  issuer: string;
+  ticker?: string;
+  titleOfClass: string;
+  holderCount: number;
+  buyerCount: number;
+  newBuyerCount: number;
+  sellerCount: number;
+  totalValue: number;
+  totalValueLabel: string;
+  holders: StockHolder[];
+}
+
 export interface Dataset {
   generatedAt: string;
   source: string;
@@ -162,9 +232,17 @@ export interface Dataset {
   /** Form 4(내부자 공시)로 추가된 인물 수. */
   form4Count?: number;
   form4Source?: string;
+  /** 모든 구루가 공통으로 쓰는 13F 보고 분기(오래된 분기 → 최신) */
+  quarterDates?: string[];
+  /** 예상 평단가 산출 기준 설명 */
+  estAvgBasis?: string;
   gurus: Guru[];
   consensus: Consensus[];
+  /** 구루 컨센서스(Overlap) 랭킹 상위 종목 */
+  overlap?: OverlapStock[];
   stocks: Stock[];
+  /** FRESH 13D: 13D/13G 본문 파싱 피드 */
+  fresh13d?: Fresh13D[];
   bulk: BulkChange[];
   warnings: string[];
 }

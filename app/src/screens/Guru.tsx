@@ -10,11 +10,13 @@ import {
   IconButton,
   Pill,
   PillTabs,
+  SectionTitle,
   TickerBadge,
 } from '../components/UI';
-import { Donut } from '../components/Charts';
+import { Donut, TrendBars } from '../components/Charts';
+import { Fresh13DCard } from '../components/Fresh13D';
 import { Icon } from '../components/Icon';
-import { compactName, guruById, guruName, money, num, weightText } from '../data';
+import { compactName, fresh13dForGuru, guruById, guruName, money, num, pctText, quarterShort, usd, weightText } from '../data';
 import { koName } from '../data/ko';
 import { sectorBreakdown, sectorColor, sectorLabel, sectorOf } from '../data/sectors';
 import { form4TxLabel, useTranslate } from '../lib/i18n';
@@ -55,6 +57,7 @@ export function GuruScreen({ id, go, back }: { id: string; go: (r: Route) => voi
   const isF4Only = g.kind === 'form4';
   const f4 = g.form4;
   const name = guruName(g, lang);
+  const fresh = fresh13dForGuru(g.id).slice(0, 3);
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
@@ -106,6 +109,31 @@ export function GuruScreen({ id, go, back }: { id: string; go: (r: Route) => voi
               : t('guru.freeLimit')}
         </Text>
       </View>
+
+      {fresh.length > 0 ? (
+        <View style={{ paddingHorizontal: S.screenX, marginTop: 18 }}>
+          <SectionTitle label={t('guru.fresh13d')} right={t('common.all')} onRight={() => go({ name: 'fresh13d' })} />
+          <Card pad={0}>
+            {fresh.map((b, i) => (
+              <View key={b.id ?? `${b.guruId}-${b.accession}-${i}`}>
+                {i > 0 ? <View style={[styles.rowRule, { marginLeft: 16 }]} /> : null}
+                <Fresh13DCard
+                  item={b}
+                  lang={lang}
+                  compact
+                  onPress={() => {
+                    if (b.cusip || b.ticker) {
+                      go({ name: 'stock', cusip: b.cusip ?? undefined, symbol: b.ticker ?? undefined, label: b.issuer ?? undefined });
+                    } else {
+                      Linking.openURL(b.url).catch(() => {});
+                    }
+                  }}
+                />
+              </View>
+            ))}
+          </Card>
+        </View>
+      ) : null}
 
       {isF4Only && f4 ? <Form4Body g={g} go={go} lang={lang} /> : null}
       {!isF4Only ? <ThirteenFBody g={g} go={go} lang={lang} /> : null}
@@ -223,6 +251,35 @@ function ThirteenFBody({ g, go, lang }: { g: Guru; go: (r: Route) => void; lang:
         </View>
       </Card>
 
+      {g.history && g.history.length > 1 ? (
+        <Card style={{ marginHorizontal: S.screenX, marginTop: 12 }} pad={16}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={[T.h3, { fontSize: 14 }]}>{t('guru.trendTitle')}</Text>
+            <Text style={[T.meta, { fontSize: 11 }]}>{t('guru.trendValue')}</Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 16 }}>
+            {g.history.map((p, i) => {
+              const max = Math.max(...(g.history ?? []).map((x) => x.v), 1);
+              const h = Math.max(6, Math.round((p.v / max) * 74));
+              const latest = i === g.history!.length - 1;
+              return (
+                <View key={p.d} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: 104 }}>
+                  <Text
+                    style={{ fontSize: 9, color: latest ? C.text : C.textFaint, fontVariant: ['tabular-nums'], marginBottom: 4 }}
+                    numberOfLines={1}
+                  >
+                    {money(p.v)}
+                  </Text>
+                  <View style={{ width: '100%', height: h, borderRadius: 4, backgroundColor: latest ? C.amber : C.surfaceHi }} />
+                  <Text style={{ fontSize: 9.5, color: latest ? C.text : C.textFaint, marginTop: 5 }}>{quarterShort(p.d)}</Text>
+                </View>
+              );
+            })}
+          </View>
+          <Text style={[T.meta, { marginTop: 10, fontSize: 11 }]}>{t('guru.trendNote', { n: g.history.length })}</Text>
+        </Card>
+      ) : null}
+
       <Card style={{ marginHorizontal: S.screenX, marginTop: 12 }} pad={16}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={[T.h3, { fontSize: 14 }]}>{t('guru.sector')}</Text>
@@ -310,12 +367,26 @@ function ThirteenFBody({ g, go, lang }: { g: Guru; go: (r: Route) => void; lang:
                     <Text style={[T.meta, { marginTop: 2, fontSize: 11.5 }]}>
                       {t('guru.weightValue', { w: weightText(h.weight), v: money(h.value) })}
                     </Text>
+                    {h.estAvg != null ? (
+                      <Text style={[T.meta, { marginTop: 2, fontSize: 11 }]} numberOfLines={1}>
+                        {t('guru.estAvgShort', { p: usd(h.estAvg) })}
+                        {h.premiumPct != null ? (
+                          <Text style={{ color: h.premiumPct >= 0 ? C.greenBright : C.redBright, fontWeight: '700' }}>
+                            {` · ${pctText(h.premiumPct)}`}
+                          </Text>
+                        ) : null}
+                      </Text>
+                    ) : null}
                   </View>
-                  <View style={{ alignItems: 'flex-end', gap: 3 }}>
+                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
                     <ChangeBadge change={h.change} delta={h.sharesDelta} />
-                    <Text style={{ fontSize: 10, color: C.textFaint, fontVariant: ['tabular-nums'] }}>
-                      {(h.shares / 1e6).toFixed(1)}M
-                    </Text>
+                    {h.trend && h.trend.some((v) => v != null && v > 0) ? (
+                      <TrendBars values={h.trend} width={54} height={14} color={C.amber} />
+                    ) : (
+                      <Text style={{ fontSize: 10, color: C.textFaint, fontVariant: ['tabular-nums'] }}>
+                        {(h.shares / 1e6).toFixed(1)}M
+                      </Text>
+                    )}
                   </View>
                 </Pressable>
               </View>
@@ -329,6 +400,9 @@ function ThirteenFBody({ g, go, lang }: { g: Guru; go: (r: Route) => void; lang:
           <Text style={[T.meta, { marginTop: 10, fontSize: 11.5 }]}>
             {t('guru.holdingsNote', { a: g.holdings.length, b: g.holdingsTotal })}
           </Text>
+        ) : null}
+        {g.holdings.length > 0 ? (
+          <Text style={[T.meta, { marginTop: 8, fontSize: 11 }]}>{t('guru.estAvgNote')}</Text>
         ) : null}
         {g.cagrBasis ? (
           <Text style={[T.meta, { marginTop: 10, fontSize: 11.5 }]}>

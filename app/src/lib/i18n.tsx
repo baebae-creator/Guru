@@ -79,7 +79,7 @@ const EN = {
   // 홈(레이더)
   'radar.latestFiling': '{quarter} 13F · SEC EDGAR',
   'radar.headline': 'What are superinvestors buying now?',
-  'radar.stats': '{funds} funds · {insiders} insiders · {tickers} tickers',
+  'radar.stats': '{funds} investors · {insiders} insiders · {tickers} consensus picks',
   'radar.hot': 'HOT · MULTIPLE GURUS',
   'radar.buyers': '{n} buyers',
   'radar.commonHolding': 'held by several superinvestors',
@@ -142,8 +142,7 @@ const EN = {
   'rank.foot.noData': ' · n/a {n}',
   'rank.foot.form4': ' · Form 4 {n}',
   'rank.foot.noCagr': '{n} investors without a reported return are ranked by the 13F calculation.',
-  'rank.foot.jensen':
-    'Jensen Huang appears in both NVIDIA’s 13F and his own Form 4, so 32 13F filers + 8 insiders = 39 people.',
+  'rank.foot.jensen': 'Jensen Huang files both NVIDIA’s 13F and his own Form 4, so he is counted once.',
   'rank.foot.form4Explain':
     'Form 4 is filed by insiders of their own company. It shows founders and CEOs without a 13F fund and is not comparable to 13F.',
   'rank.foot.congress':
@@ -464,6 +463,68 @@ const EN = {
   'pro.planYearlyPerks': '$2.50/mo · everything in Pro',
   'pro.planLifetimePerks': 'Pay once · keep Pro forever',
   'pro.selected': 'Selected',
+
+  // FRESH 13D · 구루 컨센서스(Overlap) · 예상 평단가 · 다분기 추이
+  'f13.badge': 'FRESH 13D',
+  'f13.count': '{n} filings',
+  'f13.event': 'event {d}',
+  'f13.openSec': 'SEC filing',
+  'f13.title': 'FRESH 13D',
+  'f13.sub': '{n} 13D/13G stake filings parsed from SEC EDGAR',
+  'f13.filter.all': 'All {n}',
+  'f13.filter.13d': '13D {n}',
+  'f13.filter.13g': '13G {n}',
+  'f13.explain':
+    '13D/13G are filed within 5 business days of crossing 5% — far faster than the 45-day 13F lag. Percentages and purposes are parsed from each filing’s text.',
+  'f13.empty': 'No 13D/13G filings in this window.',
+  'f13.back': 'Back',
+
+  'radar.fresh13d': 'FRESH 13D · NEW STAKE FILINGS',
+  'radar.fresh13dAll': 'All',
+  'radar.freshNote': '13D/13G land within 5 business days — faster than the 45-day 13F lag.',
+  'radar.overlap': 'GURU OVERLAP · HELD BY MOST',
+  'radar.overlapAll': 'Full ranking',
+  'radar.overlapNote': '{n} overlapping tickers · every tracked superinvestor holding the stock is counted.',
+  'radar.overlapNew': '+{n} new',
+
+  'rank.overlapCta': 'Guru Consensus · Overlap ranking',
+  'rank.overlapCtaSub': '{n} tickers ranked by how many superinvestors hold them',
+
+  'guru.fresh13d': 'FRESH 13D · RECENT STAKE FILINGS',
+  'guru.estAvgShort': 'Avg {p}',
+  'guru.estAvgNote':
+    'Estimated average purchase price from the last 6 quarterly 13F reports (quarter-end value ÷ shares, split-adjusted). Not actual cost basis.',
+  'guru.trendTitle': 'PORTFOLIO TREND · 6 QUARTERS',
+  'guru.trendValue': 'Reported 13F value',
+  'guru.trendPositions': '{n} positions',
+  'guru.trendNote': 'Quarter-end reported value across the last {n} 13F filings.',
+
+  'stock.estAvgTitle': 'EST. AVG PRICE · SUPERINVESTORS',
+  'stock.estAvgSub': 'Value-weighted average of holders’ estimated cost basis',
+  'stock.estAvgVsNow': '{p} vs. current price',
+  'stock.estAvgCoverage': 'covers {n}% of reported value',
+  'stock.estAvgNote': 'Estimated from quarterly 13F value ÷ shares (split-adjusted). Not actual cost basis.',
+  'stock.estAvgNow': 'Avg {p}',
+  'stock.weightTrend': 'INSTITUTIONAL WEIGHT TREND · 6Q',
+  'stock.weightTrendNote': 'Tracked gurus holding the stock (bar label) and their summed portfolio weight, by quarter.',
+  'stock.weightTrendLatest': '{p} of portfolios',
+  'stock.newBuyers': 'New buyers this quarter',
+
+  'overlap.title': 'Guru Consensus',
+  'overlap.kicker': 'OVERLAP RANKING',
+  'overlap.sub': 'Stocks held by the most superinvestors — and bought by the most this quarter.',
+  'overlap.mode.holders': 'Most held',
+  'overlap.mode.buyers': 'Most bought',
+  'overlap.mode.value': 'Largest',
+  'overlap.explain.holders': 'Ranked by how many tracked superinvestors hold the stock in their latest 13F.',
+  'overlap.explain.buyers': 'Ranked by how many superinvestors added to or opened the position this quarter.',
+  'overlap.explain.value': 'Ranked by total reported 13F value held across tracked superinvestors.',
+  'overlap.holders': '{n} holders',
+  'overlap.buying': '{n} buying',
+  'overlap.new': '{n} new',
+  'overlap.selling': '{n} selling',
+  'overlap.foot': 'Overlap counts non-option 13F positions from {n} tracked gurus. Values are reported quarter-end amounts, not recommendations.',
+  'overlap.back': 'Back',
 } as const;
 
 export type Key = keyof typeof EN;
@@ -528,7 +589,7 @@ const KO: Record<Key, string> = {
 
   'radar.latestFiling': '{quarter} 13F · SEC EDGAR',
   'radar.headline': '구루들은 지금\n무엇을 사고 있을까?',
-  'radar.stats': '{funds}개 펀드 · {insiders}명 내부자 · {tickers}개 종목',
+  'radar.stats': '{funds}명 구루 · {insiders}명 내부자 · 컨센서스 {tickers}종목',
   'radar.hot': 'HOT · MULTIPLE GURUS',
   'radar.buyers': '{n}명 매수',
   'radar.commonHolding': '여러 구루의 공통 보유 종목',
@@ -587,8 +648,7 @@ const KO: Record<Key, string> = {
   'rank.foot.noData': ' · 13F 계산 불가 {n}명',
   'rank.foot.form4': ' · Form 4 {n}명',
   'rank.foot.noCagr': '공개 수익률이 없는 {n}명은 13F 계산값으로 줄을 세웁니다.',
-  'rank.foot.jensen':
-    '젠슨 황은 NVIDIA 13F와 개인 Form 4에 함께 있어 13F 32명 + Form 4 8명 = 39명입니다.',
+  'rank.foot.jensen': '젠슨 황은 NVIDIA 13F와 개인 Form 4에 함께 있어 한 명으로 셉니다.',
   'rank.foot.form4Explain':
     'Form 4는 내부자가 자기 회사 주식을 사고팔 때 제출하는 공시입니다. 13F 펀드가 없는 창업자·CEO의 보유·거래를 보여 주며, 13F와 같은 잣대로 비교할 수는 없습니다.',
   'rank.foot.congress':
@@ -898,6 +958,68 @@ const KO: Record<Key, string> = {
   'pro.planYearlyPerks': '월 $2.50꼴 · 모든 Pro 기능',
   'pro.planLifetimePerks': '한 번 결제 · 평생 사용',
   'pro.selected': '선택됨',
+
+  // FRESH 13D · 구루 컨센서스(Overlap) · 예상 평단가 · 다분기 추이
+  'f13.badge': 'FRESH 13D',
+  'f13.count': '{n}건',
+  'f13.event': '기준일 {d}',
+  'f13.openSec': 'SEC 원문',
+  'f13.title': 'FRESH 13D',
+  'f13.sub': 'SEC EDGAR 원문에서 본문까지 파싱한 13D/13G 대량지분 공시 {n}건',
+  'f13.filter.all': '전체 {n}',
+  'f13.filter.13d': '13D {n}',
+  'f13.filter.13g': '13G {n}',
+  'f13.explain':
+    '13D/13G는 5%를 넘으면 5영업일 안에 공시돼 45일 늦는 13F 공백을 메웁니다. 지분율과 취득 사유는 공시 원문에서 직접 파싱했습니다.',
+  'f13.empty': '이 기간에 13D/13G 공시가 없습니다.',
+  'f13.back': '뒤로',
+
+  'radar.fresh13d': 'FRESH 13D · 최신 대량지분 공시',
+  'radar.fresh13dAll': '전체',
+  'radar.freshNote': '13D/13G는 5영업일 안에 공시돼 45일 늦는 13F보다 빠릅니다.',
+  'radar.overlap': '구루 컨센서스 · 가장 많이 겹치는 종목',
+  'radar.overlapAll': '전체 랭킹',
+  'radar.overlapNote': '겹치는 종목 {n}개 · 이 종목을 보유한 추적 구루를 모두 셉니다.',
+  'radar.overlapNew': '신규 +{n}',
+
+  'rank.overlapCta': '구루 컨센서스 · Overlap 랭킹',
+  'rank.overlapCtaSub': '구루들이 가장 많이 함께 보유한 종목 {n}개',
+
+  'guru.fresh13d': 'FRESH 13D · 최근 대량지분 공시',
+  'guru.estAvgShort': '평단 {p}',
+  'guru.estAvgNote':
+    '최근 6분기 13F 분기말 보고 가액÷주식수로 추정한 예상 평균 매입단가입니다(분할 보정). 실제 매입단가가 아닙니다.',
+  'guru.trendTitle': '분기별 추이 · 최근 6분기',
+  'guru.trendValue': '13F 보고 가액',
+  'guru.trendPositions': '종목 {n}개',
+  'guru.trendNote': '최근 {n}개 분기 13F의 분기말 보고 가액입니다.',
+
+  'stock.estAvgTitle': '구루 예상 평단가',
+  'stock.estAvgSub': '보유 구루의 예상 평단가를 금액으로 가중평균',
+  'stock.estAvgVsNow': '현재가 대비 {p}',
+  'stock.estAvgCoverage': '보고 금액의 {n}% 반영',
+  'stock.estAvgNote': '분기 13F 가액÷주식수(분할 보정)로 추정한 값으로 실제 매입단가가 아닙니다.',
+  'stock.estAvgNow': '평단 {p}',
+  'stock.weightTrend': '기관 보유 비중 추이 · 6분기',
+  'stock.weightTrendNote': '분기별 이 종목을 보유한 추적 구루 수(막대 위 숫자)와 포트폴리오 비중 합계입니다.',
+  'stock.weightTrendLatest': '포트폴리오의 {p}',
+  'stock.newBuyers': '이번 분기 신규 매수',
+
+  'overlap.title': '구루 컨센서스',
+  'overlap.kicker': 'OVERLAP RANKING',
+  'overlap.sub': '가장 많은 구루가 함께 보유한 종목, 이번 분기 가장 많이 산 종목.',
+  'overlap.mode.holders': '많이 보유',
+  'overlap.mode.buyers': '많이 매수',
+  'overlap.mode.value': '금액',
+  'overlap.explain.holders': '최신 13F에서 이 종목을 보유한 추적 구루 수 순입니다.',
+  'overlap.explain.buyers': '이번 분기에 새로 사거나 비중을 늘린 구루 수 순입니다.',
+  'overlap.explain.value': '추적 구루들이 보고한 보유 금액 합계 순입니다.',
+  'overlap.holders': '{n}명 보유',
+  'overlap.buying': '{n}명 매수',
+  'overlap.new': '신규 {n}',
+  'overlap.selling': '{n}명 매도',
+  'overlap.foot': '추적 구루 {n}명의 옵션을 제외한 13F 보유 기준입니다. 금액은 분기말 보고값이며 투자 권유가 아닙니다.',
+  'overlap.back': '뒤로',
 };
 
 const DICT: Record<Lang, Record<Key, string>> = { en: EN, ko: KO };

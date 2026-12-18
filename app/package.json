@@ -29,7 +29,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test-data.mjs"
+    "test": "node scripts/test-data.mjs && node scripts/test-macro.mjs"
   },
   "private": true
 }

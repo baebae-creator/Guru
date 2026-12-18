@@ -24,6 +24,7 @@ import {
   type ChartRange,
   type MarketChart,
 } from '../lib/market';
+import { fmtBp, fmtChange, fmtValue } from '../lib/macroFormat';
 import { useTranslate } from '../lib/i18n';
 import { useStore } from '../store';
 import type { Route } from '../nav';
@@ -109,6 +110,13 @@ export function StockScreen({
 
   const price = chart?.price ?? null;
   const dailyPct = chart?.changePercent ?? null;
+  // 금리 지수(^TNX·^FVX·^TYX·^IRX)는 퍼센트(%)·bp 로, 일반 지수(^GSPC 등)는 통화 기호 없이 숫자로 보여 준다.
+  const isYieldIdx = !!sym && /^\^(TNX|TYX|FVX|IRX)$/i.test(sym);
+  const isIndex = chart?.instrumentType === 'INDEX';
+  const fmtPrice = (v: number | null | undefined): string =>
+    isYieldIdx ? fmtValue('yield', v) : isIndex ? fmtValue('index', v) : priceText(v, chart?.currency);
+  const fmtDailyChange = (v: number | null | undefined): string =>
+    isYieldIdx ? fmtBp((v ?? 0) * 100) : isIndex ? fmtChange('index', v) : amountText(v, chart?.currency);
   const up = (dailyPct ?? 0) >= 0;
   const tone = dailyPct == null ? C.textSub : up ? C.greenBright : C.redBright;
 
@@ -207,10 +215,10 @@ export function StockScreen({
                   </View>
                 ) : (
                   <>
-                    <Text style={[T.numLg, { color: C.text }]}>{priceText(price, chart?.currency)}</Text>
+                    <Text style={[T.numLg, { color: C.text }]}>{fmtPrice(price)}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 5 }}>
                       <Text style={{ fontSize: 13.5, fontWeight: '700', color: tone, fontVariant: ['tabular-nums'] }}>
-                        {amountText(chart?.change, chart?.currency)}
+                        {fmtDailyChange(chart?.change)}
                       </Text>
                       <View
                         style={{
@@ -287,7 +295,7 @@ export function StockScreen({
                 range={range}
                 height={184}
                 formatDate={(ts) => axisDate(ts, range)}
-                formatPrice={(v) => priceText(v, chart.currency)}
+                formatPrice={(v) => fmtPrice(v)}
               />
             ) : null}
 
@@ -307,16 +315,16 @@ export function StockScreen({
 
             <View style={styles.quoteRule} />
             <View style={{ flexDirection: 'row' }}>
-              <MiniStat label={t('stock.prevClose')} value={priceText(chart?.prevClose ?? null, chart?.currency)} />
-              <MiniStat label={t('stock.dayHigh')} value={priceText(chart?.dayHigh ?? null, chart?.currency)} />
-              <MiniStat label={t('stock.dayLow')} value={priceText(chart?.dayLow ?? null, chart?.currency)} />
+              <MiniStat label={t('stock.prevClose')} value={fmtPrice(chart?.prevClose ?? null)} />
+              <MiniStat label={t('stock.dayHigh')} value={fmtPrice(chart?.dayHigh ?? null)} />
+              <MiniStat label={t('stock.dayLow')} value={fmtPrice(chart?.dayLow ?? null)} />
             </View>
             {chart?.high52 != null && chart?.low52 != null ? (
               <>
                 <View style={styles.quoteRule} />
                 <View style={{ flexDirection: 'row' }}>
-                  <MiniStat label={t('stock.high52')} value={priceText(chart.high52, chart.currency)} />
-                  <MiniStat label={t('stock.low52')} value={priceText(chart.low52, chart.currency)} />
+                  <MiniStat label={t('stock.high52')} value={fmtPrice(chart.high52)} />
+                  <MiniStat label={t('stock.low52')} value={fmtPrice(chart.low52)} />
                   <MiniStat
                     label={t('stock.volume')}
                     value={

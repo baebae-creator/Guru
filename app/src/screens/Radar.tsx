@@ -15,6 +15,7 @@ import {
 import { FlowBar } from '../components/Charts';
 import { Icon } from '../components/Icon';
 import { CongressSection } from '../components/Congress';
+import { MarketStrip } from '../components/MarketStrip';
 import { compactName, data, flowTotals, fresh13dList, guruName, latestLabel, money, overlapStocks, stockByCusip, weightText } from '../data';
 import { Fresh13DCard } from '../components/Fresh13D';
 import { congressMembers, recentCongressTrades } from '../data/congress';
@@ -71,6 +72,8 @@ export function RadarScreen({ go }: { go: (r: Route) => void }) {
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+      {/* 홈 최상단 — 블룸버그식 라이브 티커 스트립(탭하면 MACRO PULSE 상세) */}
+      <MarketStrip go={go} />
       <View style={styles.top}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={styles.wordmark}>GURU PICK</Text>

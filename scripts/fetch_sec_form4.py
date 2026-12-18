@@ -404,6 +404,15 @@ def main() -> int:
     )
     json.dump(payload, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(f"저장: {OUT} · {len(out)}명 / 경고 {len(WARN)}건", flush=True)
+
+    # 거시 지표 스냅샷(기준금리·CPI·2년물·FOMC 일정)도 같은 파이프라인에서 갱신한다.
+    # 별도 워크플로 파일을 건드리지 않도록 이 훅에서 돌리고, GitHub Actions 에서는
+    # 바뀐 경우 macro.json 만 커밋·푸시한다(실패해도 SEC 수집 결과에는 영향 없음).
+    try:
+        from fetch_macro import update_macro
+        update_macro(commit=os.environ.get("GITHUB_ACTIONS") == "true")
+    except Exception as e:  # noqa: BLE001
+        print(f"  · 거시 지표 갱신 실패(무시): {e}", flush=True)
     return 0
 
 

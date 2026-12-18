@@ -20,6 +20,7 @@ import { SettingsScreen } from './src/screens/Settings';
 import { CongressListScreen, CongressScreen } from './src/screens/Congress';
 import { OverlapScreen } from './src/screens/Overlap';
 import { Fresh13DScreen } from './src/screens/Fresh13D';
+import { MacroScreen } from './src/screens/Macro';
 import { Onboarding } from './src/screens/Onboarding';
 
 const TAB_KEYS: { key: Tab; labelKey: string; icon: IconName }[] = [
@@ -92,6 +93,8 @@ function Shell() {
         return <OverlapScreen go={go} back={back} />;
       case 'fresh13d':
         return <Fresh13DScreen go={go} back={back} />;
+      case 'macro':
+        return <MacroScreen go={go} back={back} />;
     }
   })();
 

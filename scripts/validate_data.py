@@ -15,6 +15,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D13 = os.path.join(ROOT, "app", "src", "data", "gurus_13f.json")
 D4 = os.path.join(ROOT, "app", "src", "data", "form4_gurus.json")
+DM = os.path.join(ROOT, "app", "src", "data", "macro.json")
 
 errors: list[str] = []
 warns: list[str] = []
@@ -125,6 +126,27 @@ def main() -> int:
         fm = g.get("form4") or {}
         check(bool(fm.get("ticker")), f"form4 {g['id']}: ticker missing")
         check(len(fm.get("transactions") or []) >= 1, f"form4 {g['id']}: no transactions")
+
+    # 6) 거시 지표 스냅샷(macro.json) — 없으면 경고, 있으면 형식 검사
+    try:
+        m = json.load(open(DM, encoding="utf-8"))
+        ff, cpi, t2 = m.get("fedFunds") or {}, m.get("cpi") or {}, m.get("treasury2y") or {}
+        check(isinstance(ff.get("upper"), (int, float)) and isinstance(ff.get("lower"), (int, float))
+              and 0 < ff["lower"] <= ff["upper"] < 20, "macro.fedFunds range invalid")
+        check(isinstance(cpi.get("yoyPct"), (int, float)) and -10 < cpi["yoyPct"] < 30, "macro.cpi.yoyPct invalid")
+        check(bool(cpi.get("period")), "macro.cpi.period missing")
+        check(isinstance(t2.get("yieldPct"), (int, float)) and 0 < t2["yieldPct"] < 20, "macro.treasury2y invalid")
+        fomc = m.get("fomc") or []
+        check(len(fomc) >= 1, "macro.fomc empty")
+        prev_start = ""
+        for e in fomc:
+            check(bool(e.get("start")) and bool(e.get("end")) and e["end"] >= e["start"], f"macro.fomc bad entry {e}")
+            check(e.get("start", "") >= prev_start, "macro.fomc not sorted")
+            prev_start = e.get("start", "")
+        print(f"macro updatedAt={m.get('updatedAt')} fed={ff.get('lower')}–{ff.get('upper')}% "
+              f"cpi={cpi.get('yoyPct')}% ({cpi.get('period')}) 2y={t2.get('yieldPct')}% fomc={len(fomc)}")
+    except FileNotFoundError:
+        warns.append("macro.json missing")
 
     print(f"gurus merged={g_merged} (13F {len(gurus)}, with data {len(with_data)}) · quarters={len(quarters)}")
     print(f"holdings={n_hold} estAvg={n_est} premium={n_prem} trend={n_trend}")

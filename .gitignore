@@ -1,3 +1,7 @@
+# Firebase 설정(시크릿): CI/EAS 는 GOOGLE_SERVICES_JSON_BASE64 시크릿/로컬 파일로 복원한다
+app/google-services.json
+app/GoogleService-Info.plist
+
 node_modules/
 dist/
 .expo/

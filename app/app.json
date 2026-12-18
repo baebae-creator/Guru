@@ -15,8 +15,12 @@
       "backgroundColor": "#0B0D12"
     },
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.baebae.gurufollow"
+      "supportsTablet": false,
+      "buildNumber": "1",
+      "bundleIdentifier": "com.baebae.gurufollow",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.baebae.gurufollow",

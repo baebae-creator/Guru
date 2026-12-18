@@ -17,8 +17,22 @@
  *       · gf.pro.lifetime  $59.99 1회    (한국 스토어 ₩79,000)
  *
  * 화면은 이 모듈의 결과(성공/취소/실패)만 보고 동작하므로 UI는 그대로 쓸 수 있다.
+ *
+ * 출시 빌드 안전장치(2026-12-18):
+ *  · 인앱결제가 아직 연결되지 않은 출시 빌드에서 가격표·구독 버튼이 보이면 Play/App Store 심사에서
+ *    '결제할 수 없는 유료 상품'으로 리젝될 수 있다.
+ *  · 그래서 `EXPO_PUBLIC_PRO_PURCHASES_ENABLED=true` 로 명시적으로 켜기 전에는 출시 빌드(!__DEV__)에서
+ *    가격·구독·청구 문구를 숨기고 7일 무료 체험과 '유료 플랜은 곧 열립니다' 안내만 보여 준다.
+ *  · 개발 빌드(__DEV__)에서는 기존 모의 구매(purchasePro)를 그대로 확인할 수 있다.
+ *  · EAS production 프로필은 eas.json 환경변수로 이 값을 false 로 둔다.
  */
 import { PLANS, type PlanId } from '../store';
+
+/** 실제 인앱결제(RevenueCat 등)가 켜진 빌드인지. 빌드 환경변수로만 켠다. */
+export const PRO_PURCHASES_ENABLED = process.env.EXPO_PUBLIC_PRO_PURCHASES_ENABLED === 'true';
+
+/** 가격표·유료 결제 버튼·청구 문구를 노출할지. 개발 빌드이거나 인앱결제가 켜진 빌드에서만 true. */
+export const PRO_CHECKOUT_VISIBLE = __DEV__ || PRO_PURCHASES_ENABLED;
 
 export type PurchaseResult = 'purchased' | 'cancelled' | 'failed';
 

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { padBottomOf, padTopOf, useSafeInsets } from '../lib/insets';
 import { C, S, T } from '../theme';
-import { OFFERS, purchasePro } from '../lib/pro';
+import { OFFERS, PRO_CHECKOUT_VISIBLE, purchasePro } from '../lib/pro';
 import { PLANS, YEARLY_SAVE_PCT, planPriceLabel, trialDaysLeft, useStore, type PlanId } from '../store';
 import { useTranslate } from '../lib/i18n';
 import { Btn, Pill } from './UI';
@@ -35,6 +35,9 @@ export function ProModal() {
   const head = HEADLINE[proModal ?? 'general'] ?? HEADLINE.general;
   const trialLeft = trialDaysLeft(trialStart);
   const intro = proModal === 'intro';
+  // 체험을 이미 쓴 경우(기간 만료 포함)와 아직 안 쓴 경우를 구분한다.
+  const trialUsed = !!trialStart;
+  const trialEnded = trialUsed && trialLeft <= 0;
 
   const buy = async () => {
     setBusy(true);
@@ -66,16 +69,20 @@ export function ProModal() {
             <View style={styles.head}>
               <Pill label={t(head.kicker)} tone="amber" />
               <Text style={[T.h1, { marginTop: 12 }]}>{t(head.title)}</Text>
-              <Text style={[T.bodySm, { marginTop: 8, lineHeight: 20 }]}>{t(head.body)}</Text>
+              <Text style={[T.bodySm, { marginTop: 8, lineHeight: 20 }]}>
+                {t(!PRO_CHECKOUT_VISIBLE && intro ? 'pro.trialBodyFree' : head.body)}
+              </Text>
               {intro ? (
                 <View style={{ flexDirection: 'row', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
                   <Pill label={t('sub.trialBadge')} tone="green" />
-                  <Pill label={`${YEARLY_SAVE_PCT}% OFF`} tone="amber" />
+                  {PRO_CHECKOUT_VISIBLE ? <Pill label={`${YEARLY_SAVE_PCT}% OFF`} tone="amber" /> : null}
                 </View>
               ) : null}
             </View>
 
-            <View style={{ paddingHorizontal: S.screenX, gap: 8 }}>
+            {PRO_CHECKOUT_VISIBLE ? (
+              <>
+                <View style={{ paddingHorizontal: S.screenX, gap: 8 }}>
               {OFFERS.map((o) => {
                 const on = o.plan === plan;
                 const title = o.plan === 'monthly' ? t('pro.planMonthly') : o.plan === 'yearly' ? t('pro.planYearly') : t('pro.planLifetime');
@@ -115,32 +122,52 @@ export function ProModal() {
                   </Pressable>
                 );
               })}
-            </View>
+                </View>
 
-            <View style={{ paddingHorizontal: S.screenX, paddingTop: 14, gap: 8 }}>
-              {plan === 'lifetime' ? (
-                <Btn label={t('pro.lifetimeCta', { price: planPriceLabel('lifetime', lang) })} variant="amber" onPress={buy} disabled={busy} icon="trendUp" />
-              ) : trialLeft <= 0 ? (
-                <>
+                <View style={{ paddingHorizontal: S.screenX, paddingTop: 14, gap: 8 }}>
+                  {plan === 'lifetime' ? (
+                    <Btn label={t('pro.lifetimeCta', { price: planPriceLabel('lifetime', lang) })} variant="amber" onPress={buy} disabled={busy} icon="trendUp" />
+                  ) : trialLeft <= 0 ? (
+                    <>
+                      <Btn label={t('pro.trialCta')} variant="amber" onPress={start} icon="trendUp" />
+                      <Btn
+                        label={busy ? t('pro.busy') : t('pro.subscribeCta', { price: planPriceLabel(plan, lang) })}
+                        variant="outline"
+                        onPress={buy}
+                        disabled={busy}
+                      />
+                    </>
+                  ) : (
+                    <Btn
+                      label={busy ? t('pro.busy') : t('pro.subscribeCta', { price: planPriceLabel(plan, lang) })}
+                      variant="amber"
+                      onPress={buy}
+                      disabled={busy}
+                      icon="trendUp"
+                    />
+                  )}
+                  <Btn label={t('common.close')} variant="quiet" onPress={closePro} />
+                </View>
+              </>
+            ) : (
+              /* 인앱결제 미연결 출시 빌드: 가격표·구독 버튼·청구 문구 없이 무료 체험과 안내만 보여 준다. */
+              <View style={{ paddingHorizontal: S.screenX, paddingTop: 6, gap: 10 }}>
+                <View style={styles.notice}>
+                  <Text style={styles.noticeTitle}>{t('pro.comingSoon')}</Text>
+                  <Text style={styles.noticeBody}>
+                    {trialEnded
+                      ? t('pro.trialEnded')
+                      : trialUsed
+                        ? t('settings.trialActive', { n: trialLeft })
+                        : t('pro.freeNote')}
+                  </Text>
+                </View>
+                {!trialUsed ? (
                   <Btn label={t('pro.trialCta')} variant="amber" onPress={start} icon="trendUp" />
-                  <Btn
-                    label={busy ? t('pro.busy') : t('pro.subscribeCta', { price: planPriceLabel(plan, lang) })}
-                    variant="outline"
-                    onPress={buy}
-                    disabled={busy}
-                  />
-                </>
-              ) : (
-                <Btn
-                  label={busy ? t('pro.busy') : t('pro.subscribeCta', { price: planPriceLabel(plan, lang) })}
-                  variant="amber"
-                  onPress={buy}
-                  disabled={busy}
-                  icon="trendUp"
-                />
-              )}
-              <Btn label={t('common.close')} variant="quiet" onPress={closePro} />
-            </View>
+                ) : null}
+                <Btn label={t('common.close')} variant="quiet" onPress={closePro} />
+              </View>
+            )}
             {err ? <Text style={{ fontSize: 11.5, color: C.redBright, paddingHorizontal: S.screenX, paddingTop: 8 }}>{err}</Text> : null}
             {__DEV__ && !pro ? (
               <Pressable
@@ -154,10 +181,12 @@ export function ProModal() {
                 <Text style={{ fontSize: 11, color: C.textFaint }}>{t('pro.testToggle')}</Text>
               </Pressable>
             ) : null}
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingTop: 4 }}>
-              <Icon name="lock" size={11} color={C.textFaint} />
-              <Text style={{ fontSize: 10, color: C.textFaint }}>{t('pro.billing')}</Text>
-            </View>
+            {PRO_CHECKOUT_VISIBLE ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingTop: 4 }}>
+                <Icon name="lock" size={11} color={C.textFaint} />
+                <Text style={{ fontSize: 10, color: C.textFaint }}>{t('pro.billing')}</Text>
+              </View>
+            ) : null}
             <Text style={styles.fine}>{t('pro.fine')}</Text>
           </ScrollView>
         </View>
@@ -209,11 +238,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   radioDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.amber },
+  notice: {
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: S.radiusSm,
+    backgroundColor: C.surfaceAlt,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 4,
+  },
+  noticeTitle: { fontSize: 13.5, fontWeight: '700', color: C.text },
+  noticeBody: { fontSize: 11.5, lineHeight: 17, color: C.textSub },
   fine: {
     fontSize: 10,
     lineHeight: 14,
     color: C.textFaint,
     textAlign: 'center',
     paddingTop: 6,
-  },
+  }
 });

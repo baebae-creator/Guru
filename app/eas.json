@@ -1,0 +1,14 @@
+{
+  "cli": {
+    "version": ">= 5.9.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_PRO_PURCHASES_ENABLED": "false"
+      }
+    }
+  }
+}

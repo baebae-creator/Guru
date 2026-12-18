@@ -5,7 +5,7 @@ import { Btn, Card, Disclaimer, IconButton, Pill, SectionTitle } from '../compon
 import { Icon } from '../components/Icon';
 import { data, latestLabel } from '../data';
 import { congress } from '../data/congress';
-import { OFFERS } from '../lib/pro';
+import { OFFERS, PRO_CHECKOUT_VISIBLE } from '../lib/pro';
 import { pushStateLabel } from '../lib/push';
 import { useTranslate } from '../lib/i18n';
 import {
@@ -21,9 +21,22 @@ import {
 import type { Route } from '../nav';
 
 export function SettingsScreen({ go }: { go: (r: Route) => void }) {
-  const { pro, proActive, trialLeft, startTrial, setPro, notif, setNotif, openPro, follows, resetAll, pushState, enablePush, lang, setLang } =
+  const { pro, proActive, trialLeft, trialStart, startTrial, setPro, notif, setNotif, openPro, follows, resetAll, pushState, enablePush, lang, setLang } =
     useStore();
   const t = useTranslate(lang);
+
+  // Pro 카드의 버튼. 인앱결제가 꺼진 출시 빌드에서는 가격·구독 버튼 없이 무료 체험만 연다.
+  const proCardAction = pro ? (
+    __DEV__ ? <Btn label={t('settings.testOff')} variant="outline" small onPress={() => setPro(false)} /> : null
+  ) : PRO_CHECKOUT_VISIBLE ? (
+    trialLeft > 0 ? (
+      <Btn label={t('pro.subscribeCta', { price: planPriceLabel('yearly', lang) })} variant="amber" icon="trendUp" onPress={() => openPro('general')} />
+    ) : (
+      <Btn label={t('settings.subscribe')} variant="amber" icon="trendUp" onPress={() => openPro('general')} />
+    )
+  ) : !trialStart ? (
+    <Btn label={t('settings.subscribe')} variant="amber" icon="trendUp" onPress={() => openPro('general')} />
+  ) : null;
 
   // 무료 버전은 '구루 신규 매수' 알림만 받는다. 나머지 셋은 Pro 안내로 이동.
   const FREE_ALERT: NotifKey = 'guruBuy';
@@ -72,15 +85,7 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
           <Text style={[T.meta, { marginTop: 6, lineHeight: 18 }]}>
             {proActive ? t('settings.proBullets') : t('settings.freeBullets', { a: follows.length })}
           </Text>
-          <View style={{ marginTop: 14 }}>
-            {pro ? (
-              <Btn label={t('settings.testOff')} variant="outline" small onPress={() => setPro(false)} />
-            ) : trialLeft > 0 ? (
-              <Btn label={t('pro.subscribeCta', { price: planPriceLabel('yearly', lang) })} variant="amber" icon="trendUp" onPress={() => openPro('general')} />
-            ) : (
-              <Btn label={t('settings.subscribe')} variant="amber" icon="trendUp" onPress={() => openPro('general')} />
-            )}
-          </View>
+          {proCardAction ? <View style={{ marginTop: 14 }}>{proCardAction}</View> : null}
         </Card>
       </View>
 
@@ -170,51 +175,60 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
       <View style={{ paddingHorizontal: S.screenX }}>
         <SectionTitle label={t('sub.title')} />
         <Card pad={0}>
-          {OFFERS.map((o, i) => (
-            <View key={o.plan}>
-              {i > 0 ? <View style={styles.rule} /> : null}
+          {PRO_CHECKOUT_VISIBLE ? (
+            OFFERS.map((o, i) => (
+              <View key={o.plan}>
+                {i > 0 ? <View style={styles.rule} /> : null}
+                <Pressable
+                  onPress={() => (pro ? undefined : openPro('general'))}
+                  style={({ pressed }) => [styles.row, { opacity: pressed ? 0.75 : 1 }]}
+                >
+                  <View style={{ flex: 1, paddingRight: 12 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={[T.body, { fontSize: 13.5, fontWeight: '600' }]}>
+                        {o.plan === 'monthly' ? t('sub.monthly') : o.plan === 'yearly' ? t('sub.yearly') : t('sub.lifetime')}
+                      </Text>
+                      {o.plan === 'yearly' ? <Pill label={t('sub.save')} tone="green" /> : null}
+                      {o.plan === 'lifetime' ? <Pill label={t('sub.oneTime')} tone="purple" /> : null}
+                    </View>
+                    <Text style={[T.meta, { marginTop: 3, fontSize: 11.5 }]} numberOfLines={1}>
+                      {o.plan === 'monthly'
+                        ? t('pro.planMonthlyPerks')
+                        : o.plan === 'yearly'
+                          ? lang === 'ko'
+                            ? `월 ${Math.round(PLANS.yearly.krw / 12).toLocaleString('en-US')}원꼴 · 모든 Pro 기능`
+                            : t('pro.planYearlyPerks')
+                          : t('pro.planLifetimePerks')}
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 15, fontWeight: '700', color: C.text, fontVariant: ['tabular-nums'] }}>
+                    {planPriceLabel(o.plan as PlanId, lang)}
+                  </Text>
+                </Pressable>
+              </View>
+            ))
+          ) : (
+            <View style={styles.row}>
+              <Text style={[T.meta, { flex: 1, fontSize: 11.5, lineHeight: 17 }]}>{t('pro.comingSoon')}</Text>
+            </View>
+          )}
+          {!proActive && (PRO_CHECKOUT_VISIBLE || !trialStart) ? (
+            <>
+              {!PRO_CHECKOUT_VISIBLE ? <View style={styles.rule} /> : null}
               <Pressable
-                onPress={() => (pro ? undefined : openPro('general'))}
+                onPress={() => {
+                  startTrial();
+                  openPro('general');
+                }}
                 style={({ pressed }) => [styles.row, { opacity: pressed ? 0.75 : 1 }]}
               >
-                <View style={{ flex: 1, paddingRight: 12 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={[T.body, { fontSize: 13.5, fontWeight: '600' }]}>
-                      {o.plan === 'monthly' ? t('sub.monthly') : o.plan === 'yearly' ? t('sub.yearly') : t('sub.lifetime')}
-                    </Text>
-                    {o.plan === 'yearly' ? <Pill label={t('sub.save')} tone="green" /> : null}
-                    {o.plan === 'lifetime' ? <Pill label={t('sub.oneTime')} tone="purple" /> : null}
-                  </View>
-                  <Text style={[T.meta, { marginTop: 3, fontSize: 11.5 }]} numberOfLines={1}>
-                    {o.plan === 'monthly'
-                      ? t('pro.planMonthlyPerks')
-                      : o.plan === 'yearly'
-                        ? lang === 'ko'
-                          ? `월 ${Math.round(PLANS.yearly.krw / 12).toLocaleString('en-US')}원꼴 · 모든 Pro 기능`
-                          : t('pro.planYearlyPerks')
-                        : t('pro.planLifetimePerks')}
-                  </Text>
+                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                  <Icon name="check" size={14} color={C.greenBright} strokeWidth={2.3} />
+                  <Text style={[T.body, { fontSize: 13, fontWeight: '600', color: C.greenBright }]}>{t('sub.trialBadge')}</Text>
                 </View>
-                <Text style={{ fontSize: 15, fontWeight: '700', color: C.text, fontVariant: ['tabular-nums'] }}>
-                  {planPriceLabel(o.plan as PlanId, lang)}
-                </Text>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: C.greenBright }}>{t('pro.trialCta')}</Text>
               </Pressable>
-            </View>
-          ))}
-          {!proActive ? (
-            <Pressable
-              onPress={() => {
-                startTrial();
-                openPro('general');
-              }}
-              style={({ pressed }) => [styles.row, { opacity: pressed ? 0.75 : 1 }]}
-            >
-              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                <Icon name="check" size={14} color={C.greenBright} strokeWidth={2.3} />
-                <Text style={[T.body, { fontSize: 13, fontWeight: '600', color: C.greenBright }]}>{t('sub.trialBadge')}</Text>
-              </View>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: C.greenBright }}>{t('pro.trialCta')}</Text>
-            </Pressable>
+            </>
           ) : null}
         </Card>
       </View>
